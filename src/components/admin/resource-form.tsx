@@ -5,7 +5,6 @@ import type { Resource } from "@/lib/queries";
 import { apiRequest } from "@/lib/client-api";
 import { CATEGORIES, FILE_TYPES, MAX_FILE_BYTES } from "@/lib/constants";
 import { formatBytes } from "@/lib/format";
-import { createClient } from "@/lib/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,17 +43,12 @@ function ResourceForm({ resource, toolkits, toolkitId, onSaved }: Props & { onSa
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   async function upload(chosen: File): Promise<string | null> {
-    const ticket = await apiRequest<{ path: string; token: string }>("/api/admin/resources/upload-url", { method: "POST", body: { file_name: chosen.name, file_size: chosen.size } });
-    if (!ticket.ok) {
-      setError(ticket.message);
+    const result = await apiRequest<{ path: string }>(`/api/admin/resources/upload?${new URLSearchParams({ file_name: chosen.name })}`, { method: "POST", file: chosen });
+    if (!result.ok) {
+      setError(result.message);
       return null;
     }
-    const { error } = await createClient().storage.from("toolkit-resources").uploadToSignedUrl(ticket.data.path, ticket.data.token, chosen);
-    if (error) {
-      setError(`The upload failed: ${error.message}`);
-      return null;
-    }
-    return ticket.data.path;
+    return result.data.path;
   }
 
   async function submit(e: React.FormEvent) {

@@ -1,24 +1,24 @@
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/parts";
-import { AuditList, type AuditRow } from "@/components/admin/audit-list";
+import { AuditList } from "@/components/admin/audit-list";
 import { Stats } from "@/components/dashboard/parts";
 import { Button } from "@/components/ui/button";
-import { adminClient, getMetrics } from "@/lib/admin-queries";
+import { adminPage, getAuditRows, getMetrics } from "@/lib/admin-queries";
 
 export default async function AdminOverview() {
-  const { supabase } = await adminClient("/admin");
-  const [m, audit, unfinished] = await Promise.all([
+  const { db } = await adminPage("/admin");
+  type Row = { id: string; title: string; is_published: boolean; video_published: boolean | null; files: number };
+  const [m, audit, toolkits] = await Promise.all([
     getMetrics("/admin"),
-    supabase.from("audit_logs").select("id, action, entity, details, created_at, actor:profiles(full_name, email)").order("id", { ascending: false }).limit(6),
-    supabase.from("toolkits").select("id, title, is_published, video:youtube_videos(is_published), resources(id)"),
+    getAuditRows("/admin", 6),
+    db.rows<Row>("select t.id, t.title, t.is_published, v.is_published as video_published, (select count(*) from resources r where r.toolkit_id = t.id) as files from toolkits t left join youtube_videos v on v.id = t.video_id order by t.title"),
   ]);
-  const todo = (unfinished.data ?? []).flatMap((t) => {
-    const video = t.video as unknown as { is_published: boolean } | null;
+  const todo = toolkits.flatMap((t) => {
     const problems = [
       !t.is_published && "is a draft",
-      t.is_published && !video && "has no video",
-      t.is_published && video && !video.is_published && "is linked to an unpublished video",
-      t.resources.length === 0 && "has no files",
+      t.is_published && t.video_published === null && "has no video",
+      t.is_published && t.video_published === false && "is linked to an unpublished video",
+      t.files === 0 && "has no files",
     ].filter(Boolean);
     return problems.length ? [{ id: t.id, title: t.title, text: problems.join(" and ") }] : [];
   });
@@ -45,7 +45,7 @@ export default async function AdminOverview() {
       )}
       <section className="mt-10">
         <div className="mb-3 flex items-baseline justify-between"><h2 className="text-lg">Recent changes</h2><Link href="/admin/audit" className="link text-sm">Full audit log</Link></div>
-        <AuditList rows={(audit.data ?? []) as unknown as AuditRow[]} />
+        <AuditList rows={audit} />
       </section>
     </>
   );

@@ -1,23 +1,27 @@
 import "server-only";
+import { type Metrics, readMetrics } from "./admin-data";
 import { requireAdmin } from "./auth";
-import { createClient } from "./supabase/server";
+import { db } from "./db";
+import type { AuditRow } from "@/components/admin/audit-list";
 
-type Ranked = { label: string; value: number; completed?: number };
-export type Metrics = {
-  users: number; active_users: number; toolkits: number; videos: number; resources: number; downloads: number; milestones: number;
-  daily: { day: string; downloads: number; views: number; milestones: number }[];
-  top_toolkits: Ranked[]; top_resources: Ranked[]; top_videos: Ranked[];
-};
+export type { Metrics };
 
 /** Every admin page checks the role itself: a layout alone does not protect nested pages. */
-export async function adminClient(path: string) {
-  const profile = await requireAdmin(path);
-  return { profile, supabase: await createClient() };
+export async function adminPage(path: string) {
+  return { profile: await requireAdmin(path), db };
 }
 
 export async function getMetrics(path: string): Promise<Metrics> {
-  const { supabase } = await adminClient(path);
-  const { data, error } = await supabase.rpc("admin_metrics");
-  if (error) throw new Error(error.message);
-  return data as unknown as Metrics;
+  return readMetrics((await requireAdmin(path)).id);
+}
+
+export async function getAuditRows(path: string, limit: number, offset = 0): Promise<AuditRow[]> {
+  await requireAdmin(path);
+  type Joined = Omit<AuditRow, "details" | "actor"> & { details: string; actor_name: string | null; actor_email: string | null };
+  const rows = await db.rows<Joined>(
+    `select a.id, a.action, a.entity, a.details, a.created_at, p.full_name as actor_name, p.email as actor_email
+     from audit_logs a left join profiles p on p.id = a.actor_id order by a.id desc limit ? offset ?`,
+    [limit, offset],
+  );
+  return rows.map(({ actor_name, actor_email, details, ...row }) => ({ ...row, details: JSON.parse(details), actor: actor_email ? { full_name: actor_name, email: actor_email } : null }));
 }

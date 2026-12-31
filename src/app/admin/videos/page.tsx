@@ -7,15 +7,17 @@ import { VideoDialog } from "@/components/admin/video-form";
 import { Empty } from "@/components/site/page";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { adminClient } from "@/lib/admin-queries";
+import { adminPage } from "@/lib/admin-queries";
 import { formatClock } from "@/lib/format";
+import type { Video } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Videos" };
 
 export default async function VideosPage() {
-  const { supabase } = await adminClient("/admin/videos");
-  const { data, error } = await supabase.from("youtube_videos").select("*, toolkits(id, title)").order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
+  const { db } = await adminPage("/admin/videos");
+  type Row = Video & { is_published: boolean; toolkit_id: string | null; toolkit_title: string | null };
+  const data = await db.rows<Row>(`select v.id, v.youtube_video_id, v.title, v.description, v.thumbnail_url, v.duration_seconds, v.is_published, t.id as toolkit_id, t.title as toolkit_title
+    from youtube_videos v left join toolkits t on t.video_id = v.id order by v.created_at desc, v.title`);
   const add = <VideoDialog><Button><Plus /> Add video</Button></VideoDialog>;
   return (
     <>
@@ -24,13 +26,12 @@ export default async function VideosPage() {
         <Table>
           <TableHeader><TableRow><TableHead>Video</TableHead><TableHead>Length</TableHead><TableHead>Toolkit</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
           <TableBody>
-            {data.map(({ toolkits, ...v }) => {
-              const toolkit = [toolkits].flat()[0];
+            {data.map(({ toolkit_id, toolkit_title, ...v }) => {
               return (
                 <TableRow key={v.id}>
                   <TableCell className="min-w-56 whitespace-normal"><a href={`https://www.youtube.com/watch?v=${v.youtube_video_id}`} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-brass">{v.title}</a></TableCell>
                   <TableCell className="nums">{formatClock(v.duration_seconds)}</TableCell>
-                  <TableCell>{toolkit ? <Link href={`/admin/toolkits/${toolkit.id}`} className="link">{toolkit.title}</Link> : <span className="text-muted-foreground">Not used</span>}</TableCell>
+                  <TableCell>{toolkit_id ? <Link href={`/admin/toolkits/${toolkit_id}`} className="link">{toolkit_title}</Link> : <span className="text-muted-foreground">Not used</span>}</TableCell>
                   <TableCell><Status on={v.is_published} /></TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">

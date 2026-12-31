@@ -8,7 +8,7 @@ export default function CookiesPage() {
     <LegalPage title="Cookie Policy" intro="Which cookies and similar storage this site uses, and how to control them.">
       <h2>Needed for the site to work</h2>
       <ul>
-        <li><strong>Sign-in cookies</strong> (names starting with <code>sb-</code>) keep you signed in.</li>
+        <li><strong>Sign-in cookies.</strong> <code>lv_session</code> keeps you signed in for up to 30 days. <code>lv_signin</code> protects the sign-in while you are at Google and lasts ten minutes.</li>
         <li><strong>YouTube connection cookie</strong> (<code>lv_yt_oauth</code>) protects the optional subscription check while you are at Google. It lasts ten minutes.</li>
         <li><strong>Theme and cookie choice</strong> are remembered in your browser&apos;s local storage.</li>
       </ul>

@@ -5,16 +5,14 @@ import { Empty } from "@/components/site/page";
 import { Button } from "@/components/ui/button";
 import { requireProfile } from "@/lib/auth";
 import { getDashboard } from "@/lib/dashboard";
-import type { Quiz } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { getToolkitQuiz } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "My Learning" };
 
 export default async function LearningPage() {
   const profile = await requireProfile("/dashboard/learning");
   const { learning, attempts } = await getDashboard(profile.id);
-  const supabase = await createClient();
-  const quizzes = await Promise.all(learning.map((l) => supabase.rpc("get_toolkit_quiz", { p_toolkit: l.toolkit.id })));
+  const quizzes = await Promise.all(learning.map((l) => getToolkitQuiz(profile.id, l.toolkit.id)));
   return (
     <>
       <h1 className="text-3xl sm:text-4xl">My Learning</h1>
@@ -22,7 +20,7 @@ export default async function LearningPage() {
         {learning.length ? (
           <ul className="border-t">
             {learning.map((l, i) => {
-              const quiz = quizzes[i].data as Quiz | null;
+              const quiz = quizzes[i];
               const best = Math.max(-1, ...attempts.filter((a) => a.quiz_id === quiz?.id).map((a) => a.score));
               const status = !quiz ? undefined : quiz.passed ? `Quiz passed (${best}%)` : best >= 0 ? `Quiz not passed yet (best ${best}%)` : "Quiz not taken";
               return <LearningRow key={l.progress.video_id} {...l} quizStatus={status} />;

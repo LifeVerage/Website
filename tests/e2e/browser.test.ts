@@ -1,6 +1,9 @@
+import { statSync } from "node:fs";
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeUser, removeUsers, service, type TestUser } from "../helpers";
+import { createItem, saveQuiz } from "@/lib/admin-data";
+import { removeStored } from "@/lib/storage";
+import { db, makeUser, removeUsers, type TestUser } from "../helpers";
 import { launch, open as openIn, SITE } from "./session";
 
 const stamp = Date.now().toString(36);
@@ -14,23 +17,43 @@ beforeAll(async () => {
   browser = await launch();
   user = await makeUser();
   admin = await makeUser("admin");
-  await service.from("youtube_videos").delete().eq("youtube_video_id", SHORT_VIDEO);
-  const video = await service.from("youtube_videos").insert({ youtube_video_id: SHORT_VIDEO, title: "Test video", duration_seconds: 19, is_published: true }).select("id").single();
-  if (video.error) throw video.error;
-  videoId = video.data.id;
-  const toolkit = await service.from("toolkits").insert({ title: "Browser test toolkit", slug, video_id: videoId, unlock_rule: "milestone", is_published: true }).select("id").single();
-  if (toolkit.error) throw toolkit.error;
-  toolkitId = toolkit.data.id;
-  await service.from("learning_quizzes").insert({ toolkit_id: toolkitId, is_active: true, passing_score: 100, questions: [{ question: "Two plus two?", options: ["Three", "Four"], correct_index: 1, explanation: "Count it." }] });
+  await db.run("delete from youtube_videos where youtube_video_id = ?", [SHORT_VIDEO]);
+  videoId = (await createItem(admin.id, "youtube_videos", { youtube_video_id: SHORT_VIDEO, title: "Test video", description: "", duration_seconds: 19, is_published: true })).id as string;
+  toolkitId = (await createItem(admin.id, "toolkits", { title: "Browser test toolkit", slug, description: "", video_id: videoId, unlock_rule: "milestone", is_published: true })).id as string;
+  await saveQuiz(admin.id, toolkitId, { is_active: true, passing_score: 100, questions: [{ question: "Two plus two?", options: ["Three", "Four"], correct_index: 1, explanation: "Count it." }] });
 });
 afterAll(async () => {
   await browser?.close();
-  await service.from("toolkits").delete().like("slug", `test-%${stamp}%`);
-  await service.from("youtube_videos").delete().eq("id", videoId);
+  const files = await db.rows<{ file_path: string }>("select file_path from resources where toolkit_id = ?", [toolkitId]);
+  await removeStored(files.map((f) => f.file_path));
+  await db.run("delete from toolkits where id = ?", [toolkitId]);
+  await db.run("delete from youtube_videos where id = ?", [videoId]);
+  await db.run("delete from profiles where google_sub = ?", [`browser-${stamp}`]);
   await removeUsers([user, admin]);
 });
 
 describe("learning journey", () => {
+  it("signs in through Google and downloads a file", async () => {
+    const { page, problems, context } = await open(null);
+    // stands in for Google's own page: sends the person straight back with a one-time code
+    await context.route("https://accounts.google.com/**", (route) => {
+      const asked = new URL(route.request().url()).searchParams;
+      expect(asked.get("scope")).toBe("openid email profile");
+      expect(asked.get("redirect_uri")).toBe(`${SITE}/auth/callback`);
+      const claims = { iss: "https://accounts.google.com", aud: asked.get("client_id"), exp: Date.now() / 1000 + 600, nonce: asked.get("nonce"), sub: `browser-${stamp}`, email: `test-browser-${stamp}@example.com`, email_verified: true, name: "Browser Person" };
+      const code = Buffer.from(JSON.stringify({ challenge: asked.get("code_challenge"), claims })).toString("base64url");
+      return route.fulfill({ status: 200, contentType: "text/html", body: `<meta http-equiv="refresh" content="0;url=${SITE}/auth/callback?${new URLSearchParams({ state: asked.get("state")!, code })}">` });
+    });
+    await page.goto(`${SITE}/sign-in?next=/toolkit/personal-finance-basics`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(`${SITE}/toolkit/personal-finance-basics`);
+    await page.getByRole("heading", { name: "Unlocked" }).waitFor();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download/ }).first().click()]);
+    expect(download.suggestedFilename()).toBe("Monthly Budget Planner.xlsx");
+    expect(statSync(await download.path()).size).toBe(statSync("seed-files/monthly-budget-planner.xlsx").size);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
   it("opens the files on sign-in, with no watching or quiz step", async () => {
     const path = `${SITE}/toolkit/investing-for-beginners`; // its sample quiz must stay hidden
     const visitor = await open(null);
@@ -51,7 +74,7 @@ describe("learning journey", () => {
     expect(await page.getByText("Unlock the files").isVisible()).toBe(true);
     await page.getByRole("button", { name: /^Play/ }).click();
     await page.getByText("Halfway reached").waitFor({ timeout: 45000 });
-    const { data } = await service.from("watch_progress").select("valid_watched_seconds, milestone_completed").eq("user_id", user.id).single();
+    const data = await db.one("select valid_watched_seconds, milestone_completed from watch_progress where user_id = ? and video_id = ?", [user.id, videoId]);
     expect(data!.milestone_completed).toBe(true);
     expect(Number(data!.valid_watched_seconds)).toBeLessThanOrEqual(19);
 
@@ -77,7 +100,7 @@ describe("learning journey", () => {
     await page.getByLabel("Name", { exact: true }).fill("Asha Tester");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved", { exact: false }).first().waitFor();
-    const { data } = await service.from("profiles").select("full_name").eq("id", user.id).single();
+    const data = await db.one("select full_name from profiles where id = ?", [user.id]);
     expect(data!.full_name).toBe("Asha Tester");
     await page.getByRole("button", { name: "Log out" }).click();
     await page.getByRole("link", { name: "Sign In" }).first().waitFor();

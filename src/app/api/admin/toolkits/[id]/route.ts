@@ -1,23 +1,17 @@
 import { NextResponse } from "next/server";
-import { filePaths, removeFiles } from "@/lib/admin-files";
-import { type IdContext, readId, readJson, requireAdminApi, route, throwDbError } from "@/lib/api";
+import { deleteItem, updateItem } from "@/lib/admin-data";
+import { type IdContext, readId, readJson, requireAdminApi, route } from "@/lib/api";
+import { removeStored } from "@/lib/storage";
 import { toolkitSchema } from "@/lib/validation";
 
 export const PATCH = route<IdContext>(async (request, context) => {
-  const { supabase } = await requireAdminApi(request);
-  const id = await readId(context);
-  const input = await readJson(request, toolkitSchema);
-  const { data, error } = await supabase.from("toolkits").update(input).eq("id", id).select().single();
-  if (error) throwDbError(error);
-  return NextResponse.json({ toolkit: data });
+  const admin = await requireAdminApi(request);
+  const { after } = await updateItem(admin.id, "toolkits", await readId(context), await readJson(request, toolkitSchema));
+  return NextResponse.json({ toolkit: after });
 });
 
 export const DELETE = route<IdContext>(async (request, context) => {
-  const { supabase } = await requireAdminApi(request);
-  const id = await readId(context);
-  const paths = await filePaths({ toolkit: id });
-  const { error } = await supabase.from("toolkits").delete().eq("id", id).select("id").single();
-  if (error) throwDbError(error);
-  await removeFiles(paths);
+  const admin = await requireAdminApi(request);
+  await removeStored(await deleteItem(admin.id, "toolkits", await readId(context)));
   return NextResponse.json({ ok: true });
 });

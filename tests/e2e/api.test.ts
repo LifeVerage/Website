@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createClient } from "@supabase/supabase-js";
-import { anonKey, makeMilestoneToolkit, makeUser, type MilestoneToolkit, removeUsers, service, type TestUser, url } from "../helpers";
+import { createHash } from "node:crypto";
+import { readStored, removeStored } from "@/lib/storage";
+import { db, makeMilestoneToolkit, makeUser, type MilestoneToolkit, removeUsers, type TestUser } from "../helpers";
 import { api, SITE } from "./session";
 
 const TOOLKIT = "22222222-2222-4222-8222-000000000001";
@@ -16,7 +17,7 @@ beforeAll(async () => {
   locked = await makeMilestoneToolkit(600);
 });
 afterAll(async () => {
-  await service.from("toolkits").delete().like("slug", `test-${stamp}%`);
+  await db.run("delete from toolkits where slug like ?", [`test-${stamp}%`]);
   await locked?.remove();
   await removeUsers([user, admin]);
 });
@@ -38,7 +39,7 @@ describe("access control", () => {
     for (const [path, method] of [
       ["videos", "POST"], [`videos/${VIDEO}`, "PATCH"], [`videos/${VIDEO}`, "DELETE"], ["videos/lookup?video=M7lc1UVf-VE", "GET"],
       ["toolkits", "POST"], [`toolkits/${TOOLKIT}`, "PATCH"], [`toolkits/${TOOLKIT}`, "DELETE"], [`toolkits/${TOOLKIT}/quiz`, "PUT"],
-      ["resources", "POST"], ["resources/upload-url", "POST"], [`resources/${RESOURCE}`, "PATCH"], [`resources/${RESOURCE}`, "DELETE"], [`users/${user.id}`, "PATCH"],
+      ["resources", "POST"], ["resources/upload?file_name=a.csv", "POST"], [`resources/${RESOURCE}`, "PATCH"], [`resources/${RESOURCE}`, "DELETE"], [`users/${user.id}`, "PATCH"],
     ]) {
       expect((await api(user, `/api/admin/${path}`, { method, body: method === "GET" || method === "DELETE" ? undefined : {} })).status, `${method} ${path}`).toBe(403);
     }
@@ -82,19 +83,25 @@ describe("downloads", () => {
     expect((await api(admin, `/api/admin/users/${user.id}`, { method: "PATCH", body: { grant_toolkit_id: locked.toolkit } })).status).toBe(200);
     const { url: link } = await (await api(user, `/api/resources/${locked.resource}/download`)).json();
     expect(link).toContain("token=");
-    const file = await fetch(link);
+    const file = await api(user, link);
     expect(file.status).toBe(200);
+    expect(file.headers.get("content-disposition")).toContain('attachment; filename="Test file.csv"');
     expect(await file.text()).toBe("a,b\n1,2\n");
-    expect((await fetch(link.split("?")[0])).ok).toBe(false);
-    const { count } = await service.from("download_logs").select("*", { count: "exact", head: true }).eq("user_id", user.id);
-    expect(count).toBe(1);
+    // the link is useless without its signature, for another file, later, signed out or for someone else
+    expect((await api(user, link.split("?")[0])).status).toBe(403);
+    expect((await api(user, link.replace(locked.resource, RESOURCE))).status).toBe(403);
+    expect((await api(user, link.replace(/expires=\d+/, "expires=9999999999"))).status).toBe(403);
+    expect((await api(null, link)).status).toBe(401);
+    expect((await api(admin, link)).status).toBe(403);
+    expect(await db.one("select count(*) as n from download_logs where user_id = ?", [user.id])).toEqual({ n: 1 });
 
     await api(admin, `/api/admin/users/${user.id}`, { method: "PATCH", body: { revoke_toolkit_id: locked.toolkit } });
+    expect((await api(user, link)).status).toBe(404); // a link that is still fresh stops working too
     expect((await api(user, `/api/resources/${locked.resource}/download`)).status).toBe(403);
   });
   it("opens a sample toolkit to anyone who is signed in", async () => {
     const { url: link } = await (await api(user, `/api/resources/${RESOURCE}/download`)).json();
-    const file = await fetch(link);
+    const file = await api(user, link);
     expect(file.status).toBe(200);
     expect(new Uint8Array(await file.arrayBuffer()).slice(0, 2)).toEqual(new Uint8Array([0x50, 0x4b]));
   });
@@ -106,15 +113,18 @@ describe("admin workflow", () => {
     expect(created.status).toBe(201);
     const { toolkit } = await created.json();
     expect((await api(admin, "/api/admin/toolkits", { method: "POST", body: { title: "Again", slug: `test-${stamp}`, video_id: null } })).status).toBe(409);
-    expect((await api(admin, "/api/admin/resources/upload-url", { method: "POST", body: { file_name: "virus.exe", file_size: 10 } })).status).toBe(400);
+    expect((await api(admin, "/api/admin/resources/upload?file_name=virus.exe", { method: "POST", raw: "0123456789" })).status).toBe(400);
 
-    const browser = createClient(url, anonKey, { auth: { persistSession: false } });
-    const upload = async (name: string, content: string) => {
-      const ticket = await (await api(admin, "/api/admin/resources/upload-url", { method: "POST", body: { file_name: name, file_size: content.length } })).json();
-      const { error } = await browser.storage.from("toolkit-resources").uploadToSignedUrl(ticket.path, ticket.token, new Blob([content]));
-      expect(error).toBeNull();
-      return ticket.path as string;
+    const upload = async (name: string, content: string | Uint8Array<ArrayBuffer>) => {
+      const sent = await api(admin, `/api/admin/resources/upload?file_name=${name}`, { method: "POST", raw: content });
+      expect(sent.status).toBe(200);
+      return (await sent.json()).path as string;
     };
+    // larger than the 10 MB at which Next.js would cut a request that passes through the proxy
+    const big = new Uint8Array(12 * 1024 * 1024).fill(97);
+    const bigPath = await upload("big.csv", big);
+    expect((await readStored(bigPath))!.length).toBe(big.length);
+    expect((await api(admin, "/api/admin/resources/upload?file_name=huge.csv", { method: "POST", raw: new Uint8Array(26 * 1024 * 1024) }).catch(() => ({ ok: false }))).ok).toBe(false);
     const details = { toolkit_id: toolkit.id, title: "Test file", description: "", preview_points: ["One"], category: "Tax Planning" };
     const fake = await api(admin, "/api/admin/resources", { method: "POST", body: { ...details, upload_path: await upload("fake.pdf", "this is not a pdf") } });
     expect(fake.status).toBe(400);
@@ -129,20 +139,23 @@ describe("admin workflow", () => {
 
     const second = await upload("newer.csv", "a,b\n3,4\n5,6\n");
     expect((await api(admin, `/api/admin/resources/${id}`, { method: "PATCH", body: { ...details, title: "Renamed", upload_path: second } })).status).toBe(200);
-    const { data: row } = await service.from("resources").select("title, file_path, file_size").eq("id", id).single();
+    const row = await db.one("select title, file_path, file_size from resources where id = ?", [id]);
     expect(row).toEqual({ title: "Renamed", file_path: second, file_size: 12 });
-    expect((await service.storage.from("toolkit-resources").download(first)).error).toBeTruthy();
+    expect(await readStored(first)).toBeNull();
 
     expect((await api(admin, `/api/admin/toolkits/${toolkit.id}/quiz`, { method: "PUT", body: { is_active: true, passing_score: 50, questions: [] } })).status).toBe(400);
     expect((await api(admin, `/api/admin/toolkits/${toolkit.id}`, { method: "DELETE" })).status).toBe(200);
-    expect((await service.storage.from("toolkit-resources").download(second)).error).toBeTruthy();
-    const { data: log } = await service.from("audit_logs").select("action, entity").eq("actor_id", admin.id);
+    expect(await readStored(second)).toBeNull();
+    await removeStored([bigPath]);
+    const log = await db.rows("select action, entity from audit_logs where actor_id = ?", [admin.id]);
     expect(log).toEqual(expect.arrayContaining([{ action: "insert", entity: "toolkits" }, { action: "update", entity: "resources" }, { action: "delete", entity: "toolkits" }]));
   });
   it("suspends an account at once and stops admins locking themselves out", async () => {
     expect((await api(admin, `/api/admin/users/${admin.id}`, { method: "PATCH", body: { role: "user" } })).status).toBe(400);
     await api(admin, `/api/admin/users/${user.id}`, { method: "PATCH", body: { account_status: "suspended" } });
-    expect((await api(user, "/api/watch/progress")).status).toBe(403);
+    expect((await api(user, "/api/watch/progress")).status).toBe(401); // signed out everywhere
+    await db.run("insert into sessions (token_hash, user_id, expires_at) values (?, ?, now(3) + interval 1 hour)", [createHash("sha256").update(user.token).digest("hex"), user.id]);
+    expect((await api(user, "/api/watch/progress")).status).toBe(403); // signing in again does not help
     expect((await api(user, "/dashboard")).headers.get("location")).toContain("/suspended");
     await api(admin, `/api/admin/users/${user.id}`, { method: "PATCH", body: { account_status: "active" } });
     expect((await api(user, "/api/watch/progress")).status).toBe(200);
@@ -163,9 +176,54 @@ describe("site basics", () => {
     expect(html).toContain('property="og:title"');
     expect(html).toContain('rel="canonical"');
   });
+});
+
+describe("Google sign-in", () => {
+  const verifier = "v".repeat(64);
+  const sub = `test-google-${stamp}`;
+  const claims = (extra = {}) => ({ iss: "https://accounts.google.com", aud: "test-client", exp: Math.floor(Date.now() / 1000) + 600, nonce: "n1", sub, email: `test-${stamp}@example.com`, email_verified: true, name: "Asha Rao", role: "admin", ...extra });
+  const callback = (answer: object, { state = "s1", next = "/toolkits", challenge = createHash("sha256").update(verifier).digest("base64url") } = {}) => {
+    const code = Buffer.from(JSON.stringify({ challenge, claims: answer })).toString("base64url");
+    const cookie = `lv_signin=${encodeURIComponent(JSON.stringify({ state: "s1", nonce: "n1", verifier, next }))}`;
+    return fetch(`${SITE}/auth/callback?state=${state}&code=${code}`, { redirect: "manual", headers: { cookie } });
+  };
+  afterAll(() => db.run("delete from profiles where google_sub = ?", [sub]));
+
+  it("creates a normal user, keeps the same account next time and signs out for good", async () => {
+    const first = await callback(claims());
+    expect(first.headers.get("location")).toBe(`${SITE}/toolkits`);
+    const cookie = first.headers.getSetCookie().find((c) => c.startsWith("lv_session="))!;
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    const token = cookie.split(";")[0].split("=")[1];
+    const person = { id: "", email: "", token };
+    expect((await api(person, "/api/watch/progress")).status).toBe(200);
+    expect((await api(person, "/admin")).headers.get("location")).toContain("/dashboard"); // the role claim is ignored
+    expect(await db.one("select token_hash from sessions where token_hash = ?", [token])).toBeNull(); // only a hash is stored
+
+    await callback(claims({ email: `test-new-${stamp}@example.com` }));
+    expect(await db.rows("select email, full_name, role from profiles where google_sub = ?", [sub])).toEqual([{ email: `test-new-${stamp}@example.com`, full_name: "Asha Rao", role: "user" }]);
+    await db.run("update sessions set expires_at = now(3) where user_id = (select id from profiles where google_sub = ?)", [sub]);
+    expect((await api(person, "/api/watch/progress")).status).toBe(401);
+  });
+  it("refuses a wrong state, nonce, audience, verifier, expired or unverified answer", async () => {
+    const bad = await Promise.all([
+      callback(claims(), { state: "other" }),
+      callback(claims({ nonce: "other" })),
+      callback(claims({ aud: "another-site" })),
+      callback(claims({ iss: "https://evil.example" })),
+      callback(claims({ exp: 1000 })),
+      callback(claims({ email_verified: false })),
+      callback(claims(), { challenge: "wrong" }),
+      fetch(`${SITE}/auth/callback?state=s1&code=x`, { redirect: "manual" }), // no cookie from this browser
+    ]);
+    for (const r of bad) {
+      expect(r.headers.get("location")).toContain("/sign-in?error=exchange");
+      expect(r.headers.getSetCookie().join()).not.toContain("lv_session");
+    }
+  });
   it("does not follow outside links after sign-in", async () => {
-    const r = await fetch(`${SITE}/auth/callback?next=https://evil.example`, { redirect: "manual", headers: { cookie: "lv_next=https://evil.example" } });
-    expect(new URL(r.headers.get("location")!).origin).toBe(SITE);
-    expect(r.headers.get("location")).not.toContain("evil");
+    const r = await callback(claims(), { next: "https://evil.example" });
+    expect(r.headers.get("location")).toBe(`${SITE}/dashboard`);
   });
 });

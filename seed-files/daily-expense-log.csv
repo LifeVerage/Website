@@ -1,0 +1,4 @@
+﻿Date,Category,Description,Payment method,Amount (INR)
+2027-01-01,Groceries,Weekly vegetables and milk (example row - delete),UPI,850
+2027-01-01,Transport,Metro card top-up (example row - delete),Card,500
+2027-01-02,Eating out,Lunch with colleagues (example row - delete),Cash,320

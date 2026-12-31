@@ -6,8 +6,8 @@ import { encryptToken } from "@/lib/crypto";
 import { publicEnv } from "@/lib/env";
 import { isSubscriptionCheckConfigured, serverEnv } from "@/lib/env.server";
 import { safePath } from "@/lib/safe-path";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { exchangeCode, OAUTH_COOKIE } from "@/lib/youtube/oauth";
+import { saveToken } from "@/lib/youtube/token-store";
 
 const cookieSchema = z.object({ state: z.string(), verifier: z.string(), returnTo: z.string(), user: z.uuid() });
 
@@ -31,11 +31,6 @@ export const GET = route(async (request) => {
   if (!code) return finish("cancelled");
   const refreshToken = await exchangeCode(code, saved.verifier).catch(() => null);
   if (!refreshToken) return finish("failed");
-  const { error } = await createAdminClient().rpc("oauth_token_save", {
-    p_user: profile.id,
-    p_provider: "youtube",
-    p_token: encryptToken(refreshToken, profile.id, serverEnv.tokenEncryptionKey!),
-  });
-  if (error) throw error;
+  await saveToken(profile.id, encryptToken(refreshToken, profile.id, serverEnv.tokenEncryptionKey!));
   return finish("connected");
 });

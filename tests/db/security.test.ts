@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { anon, makeMilestoneToolkit, makeUser, type MilestoneToolkit, removeUsers, service, type TestUser } from "../helpers";
+import { createItem, deleteItem, readMetrics, saveQuiz, setAccess, setAccount, updateItem } from "@/lib/admin-data";
+import { closeDb } from "@/lib/db";
+import { authorizeDownload, consumeRateLimit, getToolkitQuiz, recordHeartbeat, submitQuiz } from "@/lib/learning";
+import { db, makeMilestoneToolkit, makeUser, type MilestoneToolkit, removeUsers, type TestUser } from "../helpers";
 
 const TOOLKIT = "22222222-2222-4222-8222-000000000001";
 const RESOURCE = "33333333-3333-4333-8333-000000000001";
@@ -11,20 +14,17 @@ let alice: TestUser, bob: TestUser, admin: TestUser;
 beforeAll(async () => {
   [alice, bob, admin] = [await makeUser(), await makeUser(), await makeUser("admin")];
 });
-afterAll(() => removeUsers([alice, bob, admin]));
+afterAll(async () => {
+  await db.run("delete from audit_logs where actor_id = ?", [admin.id]);
+  await removeUsers([alice, bob, admin]);
+  await closeDb();
+});
 
 /** Rewinds the server clock of a session, as if `seconds` had passed since its last heartbeat. */
-async function rewind(sessionId: string, seconds: number) {
-  const { data } = await service.from("watch_sessions").select("started_at, last_heartbeat_at").eq("id", sessionId).single();
-  const back = (iso: string) => new Date(new Date(iso).getTime() - seconds * 1000).toISOString();
-  await service.from("watch_sessions").update({ started_at: back(data!.started_at), last_heartbeat_at: back(data!.last_heartbeat_at) }).eq("id", sessionId);
-}
-async function beat(user: TestUser, video: string, session: string | null, position: number, playing = true, rate = 1) {
-  const { data, error } = await user.client.rpc("record_watch_heartbeat", {
-    p_video: video, p_session: session, p_position: position, p_playing: playing, p_rate: rate });
-  if (error) throw error;
-  return data;
-}
+const rewind = (session: string, seconds: number) =>
+  db.run("update watch_sessions set started_at = started_at - interval ? microsecond, last_heartbeat_at = last_heartbeat_at - interval ? microsecond where id = ?", [seconds * 1e6, seconds * 1e6, session]);
+const beat = (user: TestUser, video: string, session: string | null, position: number, playing = true, rate = 1) =>
+  recordHeartbeat(user.id, { video_id: video, session_id: session, position, playing, playback_rate: rate });
 /** Plays [from, to) honestly in 60 second steps. */
 async function watch(user: TestUser, video: string, from: number, to: number) {
   let last = await beat(user, video, null, from);
@@ -37,105 +37,93 @@ async function watch(user: TestUser, video: string, from: number, to: number) {
   return last;
 }
 
-describe("row level security", () => {
-  it("ignores a role sent in sign-up metadata", async () => {
-    const { data } = await alice.client.from("profiles").select("role").eq("id", alice.id).single();
-    expect(data!.role).toBe("user");
-  });
-  it("hides other people's rows", async () => {
-    await beat(bob, VIDEO, null, 0, false);
-    for (const table of ["watch_progress", "watch_sessions"]) {
-      const { data } = await alice.client.from(table).select("user_id").eq("user_id", bob.id);
-      expect(data, table).toEqual([]);
+describe("admin functions", () => {
+  it("refuse everyone who is not an active admin, whatever the caller checked before", async () => {
+    const former = await makeUser("admin");
+    await setAccount(admin.id, former.id, { account_status: "suspended" });
+    for (const who of [alice.id, former.id, crypto.randomUUID()]) {
+      const attempts = [
+        createItem(who, "toolkits", { title: "x", slug: "x", description: "" }),
+        updateItem(who, "toolkits", TOOLKIT, { title: "Hacked" }),
+        deleteItem(who, "toolkits", TOOLKIT),
+        saveQuiz(who, TOOLKIT, { is_active: false, passing_score: 1, questions: [] }),
+        setAccount(who, bob.id, { role: "admin" }),
+        setAccess(who, who, TOOLKIT, true),
+        readMetrics(who),
+      ];
+      for (const r of await Promise.allSettled(attempts)) expect(r).toMatchObject({ status: "rejected", reason: { status: 403 } });
     }
-    const { data } = await alice.client.from("profiles").select("id");
-    expect(data!.map((r) => r.id)).toEqual([alice.id]);
+    expect(await db.one("select title from toolkits where id = ?", [TOOLKIT])).toEqual({ title: "Personal Finance Basics" });
+    await removeUsers([former]);
   });
-  it("blocks self-promotion and un-suspending", async () => {
-    const { error } = await alice.client.from("profiles").update({ role: "admin" }).eq("id", alice.id);
-    expect(error).toBeTruthy();
-    const { data } = await service.from("profiles").select("role").eq("id", alice.id).single();
-    expect(data!.role).toBe("user");
+  it("record each change and keep nothing when it fails", async () => {
+    const slug = `draft-${Date.now()}`;
+    const draft = (await createItem(admin.id, "toolkits", { title: "Draft", slug, description: "" })).id as string;
+    await updateItem(admin.id, "toolkits", draft, { title: "Renamed" });
+    await expect(createItem(admin.id, "toolkits", { title: "Copy", slug, description: "" })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("slug") });
+    await expect(createItem(admin.id, "toolkits", { title: "", slug: `${slug}-b`, description: "" })).rejects.toMatchObject({ status: 400 });
+    await expect(updateItem(admin.id, "toolkits", draft, { video_id: crypto.randomUUID() })).rejects.toMatchObject({ status: 400 });
+    await expect(updateItem(admin.id, "toolkits", crypto.randomUUID(), { title: "x" })).rejects.toMatchObject({ status: 404 });
+    await deleteItem(admin.id, "toolkits", draft);
+    const log = await db.rows<{ action: string; details: string }>("select action, details from audit_logs where entity_id = ? order by id", [draft]);
+    expect(log.map((l) => l.action)).toEqual(["insert", "update", "delete"]);
+    expect(JSON.parse(log[1].details)).toEqual({ title: { from: "Draft", to: "Renamed" } });
   });
-  it("lets people edit their own name but nobody else's", async () => {
-    const own = await alice.client.from("profiles").update({ full_name: "Alice" }).eq("id", alice.id).select("full_name");
-    expect(own.data).toEqual([{ full_name: "Alice" }]);
-    const other = await alice.client.from("profiles").update({ full_name: "Hacked" }).eq("id", bob.id).select("full_name");
-    expect(other.data ?? []).toEqual([]);
+  it("say which video is used twice", async () => {
+    await expect(createItem(admin.id, "youtube_videos", { youtube_video_id: "M7lc1UVf-VE", title: "x", description: "", duration_seconds: 5 })).rejects.toMatchObject({ message: "This YouTube video has already been added." });
+    await expect(createItem(admin.id, "toolkits", { title: "x", slug: `x-${Date.now()}`, description: "", video_id: VIDEO })).rejects.toMatchObject({ message: "Another toolkit is already linked to this video." });
+    // YouTube IDs differ by upper and lower case
+    const other = await createItem(admin.id, "youtube_videos", { youtube_video_id: "m7LC1uvF-ve", title: "x", description: "", duration_seconds: 5 });
+    await deleteItem(admin.id, "youtube_videos", other.id as string);
   });
-  it("blocks forged progress, grants, attempts and content writes", async () => {
-    const writes = [
-      alice.client.from("watch_progress").insert({ user_id: alice.id, video_id: VIDEO, milestone_completed: true }),
-      alice.client.from("access_grants").insert({ user_id: alice.id, toolkit_id: TOOLKIT, grant_reason: "admin" }),
-      alice.client.from("quiz_attempts").insert({ user_id: alice.id, quiz_id: crypto.randomUUID(), score: 100, passed: true }),
-      alice.client.from("toolkits").insert({ title: "x", slug: "x" }),
-      alice.client.from("audit_logs").insert({ action: "x", entity: "x" }),
-    ];
-    for (const { error } of await Promise.all(writes)) expect(error).toBeTruthy();
-  });
-  it("does not reveal file paths or quiz answers", async () => {
-    for (const c of [anon, alice.client]) {
-      expect((await c.from("resources").select("file_path")).error).toBeTruthy();
-      const q = await c.from("learning_quizzes").select("questions");
-      expect(q.data ?? []).toEqual([]);
-    }
-    const { data } = await alice.client.rpc("get_toolkit_quiz", { p_toolkit: QUIZ_TOOLKIT });
-    expect(data.questions).toHaveLength(3);
-    expect(JSON.stringify(data)).not.toMatch(/correct_index|explanation/);
-  });
-  it("keeps server-only functions and the private schema away from browsers", async () => {
-    const calls = [
-      alice.client.rpc("authorize_download", { p_user: bob.id, p_resource: RESOURCE }),
-      alice.client.rpc("oauth_token_get", { p_user: bob.id, p_provider: "youtube" }),
-      alice.client.rpc("consume_rate_limit", { p_key: "x", p_limit: 1, p_window_seconds: 1 }),
-      alice.client.rpc("admin_metrics"),
-      alice.client.schema("private").from("oauth_accounts").select("*"),
-      anon.rpc("record_watch_heartbeat", { p_video: VIDEO, p_session: null, p_position: 0, p_playing: true }),
-    ];
-    for (const { error } of await Promise.all(calls)) expect(error).toBeTruthy();
-  });
-  it("does not let anyone but the server touch stored files", async () => {
-    const path = `uploads/${crypto.randomUUID()}.csv`;
-    await service.storage.from("toolkit-resources").upload(path, new Blob(["a,b"]));
-    for (const c of [anon, alice.client, admin.client]) {
-      expect((await c.storage.from("toolkit-resources").download(path)).error).toBeTruthy();
-      expect((await c.storage.from("toolkit-resources").createSignedUrl(path, 60)).error).toBeTruthy();
-      expect((await c.storage.from("toolkit-resources").upload(`uploads/${crypto.randomUUID()}.csv`, new Blob(["x"]))).error).toBeTruthy();
-    }
-    await service.storage.from("toolkit-resources").remove([path]);
-  });
-  it("hides drafts from the public but not from admins", async () => {
-    const { data: draft, error } = await admin.client.from("toolkits").insert({ title: "Draft", slug: `draft-${Date.now()}` }).select("id").single();
-    expect(error).toBeNull();
-    expect((await anon.from("toolkits").select("id").eq("id", draft!.id)).data).toEqual([]);
-    expect((await admin.client.from("toolkits").select("id").eq("id", draft!.id)).data).toHaveLength(1);
-    await admin.client.from("toolkits").delete().eq("id", draft!.id);
-    const { data: log } = await admin.client.from("audit_logs").select("action").eq("entity_id", draft!.id).order("id");
-    expect(log!.map((l) => l.action)).toEqual(["insert", "delete"]);
-  });
-  it("lets an admin suspend a user, which cuts access at once", async () => {
+  it("suspend a user, which cuts access and sessions at once", async () => {
     const carol = await makeUser();
-    expect((await admin.client.from("profiles").update({ account_status: "suspended" }).eq("id", carol.id)).error).toBeNull();
-    await expect(beat(carol, VIDEO, null, 0)).rejects.toBeTruthy();
-    expect((await carol.client.from("profiles").update({ account_status: "active" }).eq("id", carol.id).select("id")).data ?? []).toEqual([]);
-    const { data } = await service.rpc("authorize_download", { p_user: carol.id, p_resource: RESOURCE });
-    expect(data[0]).toMatchObject({ allowed: false, reason: "suspended" });
+    await setAccount(admin.id, carol.id, { account_status: "suspended" });
+    await expect(beat(carol, VIDEO, null, 0)).rejects.toMatchObject({ status: 403 });
+    expect(await authorizeDownload(carol.id, RESOURCE)).toEqual({ allowed: false, reason: "suspended" });
+    expect(await db.rows("select user_id from sessions where user_id = ?", [carol.id])).toEqual([]);
     await removeUsers([carol]);
   });
-  it("stops admins changing their own role", async () => {
-    expect((await admin.client.from("profiles").update({ role: "user" }).eq("id", admin.id)).error).toBeTruthy();
+  it("stop admins changing their own role", async () => {
+    await expect(setAccount(admin.id, admin.id, { role: "user" })).rejects.toMatchObject({ status: 400 });
+  });
+  it("cannot leave two admins who demote each other with no admin", async () => {
+    const [a, b] = [await makeUser("admin"), await makeUser("admin")];
+    const results = await Promise.allSettled([setAccount(a.id, b.id, { role: "user" }), setAccount(b.id, a.id, { role: "user" })]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    await removeUsers([a, b]);
+  });
+});
+
+describe("what learners can reach", () => {
+  it("never includes quiz answers", async () => {
+    const quiz = await getToolkitQuiz(alice.id, QUIZ_TOOLKIT);
+    expect(quiz!.questions).toHaveLength(3);
+    expect(JSON.stringify(quiz)).not.toMatch(/correct_index|explanation/);
+  });
+  it("excludes files of unpublished toolkits, except for admins", async () => {
+    const toolkit = await makeMilestoneToolkit(100);
+    await updateItem(admin.id, "toolkits", toolkit.toolkit, { is_published: false, unlock_rule: "signed_in" });
+    expect(await authorizeDownload(alice.id, toolkit.resource)).toEqual({ allowed: false, reason: "not_found" });
+    expect(await authorizeDownload(admin.id, toolkit.resource)).toMatchObject({ allowed: true });
+    await toolkit.remove();
+  });
+  it("treats text as text, not as SQL", async () => {
+    const name = `Robert'); drop table profiles; -- \\' "`;
+    await db.run("update profiles set full_name = ? where id = ?", [name, bob.id]);
+    expect(await db.one("select full_name from profiles where id = ?", [bob.id])).toEqual({ full_name: name });
+    expect(await db.rows("select id from profiles where id = ?", [{ id: 1 } as unknown as string])).toEqual([]);
   });
 });
 
 describe("watch tracking", () => {
   it("credits honest playback and resumes later", async () => {
     const u = await makeUser();
-    const r = await watch(u, VIDEO, 0, 240);
-    expect(Number(r.valid_watched_seconds)).toBe(240);
+    expect((await watch(u, VIDEO, 0, 240)).valid_watched_seconds).toBe(240);
     const again = await beat(u, VIDEO, null, 240);
-    expect(Number(again.valid_watched_seconds)).toBe(240);
+    expect(again.valid_watched_seconds).toBe(240);
     await rewind(again.session_id, 10);
-    expect(Number((await beat(u, VIDEO, again.session_id, 250)).valid_watched_seconds)).toBe(250);
+    expect((await beat(u, VIDEO, again.session_id, 250)).valid_watched_seconds).toBe(250);
     await removeUsers([u]);
   });
   it("does not credit skips, replays, pauses, long gaps or closed sessions", async () => {
@@ -144,11 +132,11 @@ describe("watch tracking", () => {
     await rewind(s, 10);
     expect(await beat(u, VIDEO, s, 700)).toMatchObject({ outcome: "rejected_skip" });
     await rewind(s, 10);
-    expect(Number((await beat(u, VIDEO, s, 710)).valid_watched_seconds)).toBe(10);
+    expect((await beat(u, VIDEO, s, 710)).valid_watched_seconds).toBe(10);
     await rewind(s, 1);
     expect(await beat(u, VIDEO, s, 700)).toMatchObject({ outcome: "no_progress" });
     await rewind(s, 10); // replay of 700-710
-    expect(Number((await beat(u, VIDEO, s, 710, false)).valid_watched_seconds)).toBe(10);
+    expect((await beat(u, VIDEO, s, 710, false)).valid_watched_seconds).toBe(10);
     await rewind(s, 30); // was paused
     expect(await beat(u, VIDEO, s, 730)).toMatchObject({ outcome: "resumed" });
     await rewind(s, 300);
@@ -163,9 +151,9 @@ describe("watch tracking", () => {
     let r = await beat(u, VIDEO, null, 0);
     const started = Date.now();
     for (let i = 1; i <= 20; i++) r = await beat(u, VIDEO, r.session_id, i * 30, true, 99);
-    expect(Number(r.valid_watched_seconds)).toBeLessThan(((Date.now() - started) / 1000) * 2 + 1.1);
+    expect(r.valid_watched_seconds).toBeLessThan(((Date.now() - started) / 1000) * 2 + 1.1);
     expect(await beat(alice, VIDEO, r.session_id, 5)).toMatchObject({ outcome: "session_closed" });
-    await expect(beat(u, VIDEO, null, -5)).rejects.toBeTruthy();
+    for (const position of [-5, NaN, Infinity]) await expect((async () => beat(u, VIDEO, null, position))()).rejects.toMatchObject({ status: 400 });
     await removeUsers([u]);
   });
   it("credits the tolerance only once in many rapid small steps", async () => {
@@ -173,20 +161,28 @@ describe("watch tracking", () => {
     let r = await beat(u, VIDEO, null, 0);
     const started = Date.now();
     for (let i = 1; i <= 40; i++) r = await beat(u, VIDEO, r.session_id, i * 0.3);
-    expect(Number(r.valid_watched_seconds)).toBeLessThan(((Date.now() - started) / 1000) * 2 + 1.1);
+    expect(r.valid_watched_seconds).toBeLessThan(((Date.now() - started) / 1000) * 2 + 1.1);
+    await removeUsers([u]);
+  });
+  it("handles requests that arrive together one after another", async () => {
+    const u = await makeUser();
+    await Promise.all(Array.from({ length: 8 }, () => beat(u, VIDEO, null, 0))); // eight tabs opened at once
+    expect(await db.one("select count(*) as n from watch_sessions where user_id = ? and session_status = 'active'", [u.id])).toEqual({ n: 1 });
+    const { id } = (await db.one<{ id: string }>("select id from watch_sessions where user_id = ? and session_status = 'active'", [u.id]))!;
+    await rewind(id, 10);
+    const all = await Promise.all(Array.from({ length: 8 }, () => beat(u, VIDEO, id, 10)));
+    expect(all.filter((r) => r.outcome === "credited")).toHaveLength(1);
+    expect(Math.max(...all.map((r) => r.valid_watched_seconds))).toBe(10);
     await removeUsers([u]);
   });
 });
 
 describe("unlocking", () => {
-  const download = async (u: TestUser, id: string) =>
-    (await service.rpc("authorize_download", { p_user: u.id, p_resource: id })).data[0];
-
   let half: MilestoneToolkit, quizzed: MilestoneToolkit;
   beforeAll(async () => {
     half = await makeMilestoneToolkit(1344);
-    const { data } = await service.from("learning_quizzes").select("questions, passing_score").eq("toolkit_id", QUIZ_TOOLKIT).single();
-    quizzed = await makeMilestoneToolkit(888, data!);
+    const quiz = (await db.one<{ questions: string; passing_score: number }>("select questions, passing_score from learning_quizzes where toolkit_id = ?", [QUIZ_TOOLKIT]))!;
+    quizzed = await makeMilestoneToolkit(888, { passing_score: quiz.passing_score, questions: JSON.parse(quiz.questions) });
   });
   afterAll(async () => {
     await half?.remove();
@@ -195,36 +191,37 @@ describe("unlocking", () => {
 
   it("opens every sample toolkit on sign-in, without watching or a quiz", async () => {
     const u = await makeUser();
-    const { data: seeded } = await service.from("resources").select("id").like("file_path", "seed/%");
+    const seeded = await db.rows<{ id: string }>("select id from resources where file_path like 'seed/%'");
     expect(seeded).toHaveLength(9);
-    for (const { id } of seeded!) expect(await download(u, id)).toMatchObject({ allowed: true });
-    const { data: grants } = await service.from("access_grants").select("grant_reason").eq("user_id", u.id);
-    expect(grants!.map((g) => g.grant_reason)).toEqual(["signed_in", "signed_in", "signed_in"]);
+    for (const { id } of seeded) expect(await authorizeDownload(u.id, id)).toMatchObject({ allowed: true });
+    const grants = await db.rows<{ grant_reason: string }>("select grant_reason from access_grants where user_id = ?", [u.id]);
+    expect(grants.map((g) => g.grant_reason)).toEqual(["signed_in", "signed_in", "signed_in"]);
     await removeUsers([u]);
   });
   it("uses sign-in when no rule is given", async () => {
-    const { data } = await service.from("toolkits").insert({ title: "Default", slug: `test-${crypto.randomUUID()}` }).select("id, unlock_rule").single();
-    expect(data!.unlock_rule).toBe("signed_in");
-    await service.from("toolkits").delete().eq("id", data!.id);
+    const row = await createItem(admin.id, "toolkits", { title: "Default", slug: `test-${crypto.randomUUID()}`, description: "" });
+    expect(row).toMatchObject({ unlock_rule: "signed_in", is_published: false });
+    await deleteItem(admin.id, "toolkits", row.id as string);
   });
   it("unlocks at 50%, not before, and only that toolkit", async () => {
     const u = await makeUser();
     expect(await watch(u, half.video, 0, 671)).toMatchObject({ milestone_completed: false, unlocked: false });
-    expect(await download(u, half.resource)).toMatchObject({ allowed: false, reason: "locked", file_path: null });
+    expect(await authorizeDownload(u.id, half.resource)).toEqual({ allowed: false, reason: "locked" });
     expect(await watch(u, half.video, 671, 673)).toMatchObject({ milestone_completed: true, unlocked: true });
-    expect(await download(u, half.resource)).toMatchObject({ allowed: true, file_path: half.path });
-    expect(await download(u, quizzed.resource)).toMatchObject({ allowed: false });
+    expect(await authorizeDownload(u.id, half.resource)).toMatchObject({ allowed: true, file_path: half.path });
+    expect(await authorizeDownload(u.id, quizzed.resource)).toMatchObject({ allowed: false });
 
     // an admin revoking access is final: watching again does not bring it back
-    await admin.client.from("access_grants").update({ expires_at: new Date().toISOString() }).eq("user_id", u.id);
-    expect(await download(u, half.resource)).toMatchObject({ allowed: false, reason: "locked" });
+    await setAccess(admin.id, u.id, half.toolkit, false);
+    expect(await watch(u, half.video, 673, 700)).toMatchObject({ milestone_completed: true, unlocked: false });
+    expect(await authorizeDownload(u.id, half.resource)).toEqual({ allowed: false, reason: "locked" });
+    await setAccess(admin.id, u.id, half.toolkit, true);
+    expect(await authorizeDownload(u.id, half.resource)).toMatchObject({ allowed: true });
     await removeUsers([u]);
   });
-
   it("needs the milestone before the quiz, and a pass before unlocking", async () => {
     const u = await makeUser();
-    const { data: quiz } = await u.client.rpc("get_toolkit_quiz", { p_toolkit: quizzed.toolkit });
-    const submit = async (answers: number[]) => (await u.client.rpc("submit_quiz", { p_quiz: quiz.id, p_answers: answers })).data;
+    const submit = (answers: number[]) => submitQuiz(u.id, quizzed.quizId!, answers);
     expect(await submit([0, 1, 2])).toEqual({ status: "milestone_required" });
     expect(await watch(u, quizzed.video, 0, 445)).toMatchObject({ milestone_completed: true, unlocked: false });
     expect(await submit([0, 1])).toEqual({ status: "invalid_answers" });
@@ -232,19 +229,28 @@ describe("unlocking", () => {
     expect(await submit([0, 1, 0])).toMatchObject({ score: 67, passed: true, unlocked: true });
     for (let i = 0; i < 3; i++) await submit([1, 0, 0]);
     expect(await submit([0, 1, 2])).toEqual({ status: "too_many_attempts" });
+    await expect(submitQuiz(u.id, crypto.randomUUID(), [0])).rejects.toMatchObject({ status: 404 });
     await removeUsers([u]);
   });
 });
 
-it("limits request rates", async () => {
+it("limits request rates, also for requests that arrive together, and starts again later", async () => {
   const key = `test:${crypto.randomUUID()}`;
-  const hit = async () => (await service.rpc("consume_rate_limit", { p_key: key, p_limit: 2, p_window_seconds: 60 })).data;
-  expect([await hit(), await hit(), await hit()]).toEqual([true, true, false]);
+  const hits = await Promise.all(Array.from({ length: 5 }, () => consumeRateLimit(key, 2, 60)));
+  expect(hits.filter(Boolean)).toHaveLength(2);
+  await db.run("update rate_limits set window_start = window_start - interval 61 second where id = ?", [key]);
+  expect(await consumeRateLimit(key, 2, 60)).toBe(true);
+  await db.run("delete from rate_limits where id = ?", [key]);
 });
 
 it("gives admins metrics", async () => {
-  const { data, error } = await admin.client.rpc("admin_metrics");
-  expect(error).toBeNull();
-  expect(data.toolkits).toBe(3);
+  const u = await makeUser();
+  await watch(u, VIDEO, 0, 700);
+  const data = await readMetrics(admin.id);
+  expect(data).toMatchObject({ toolkits: 3, videos: 3, resources: 9 });
+  expect(data.active_users).toBeGreaterThan(0);
   expect(data.daily).toHaveLength(30);
+  expect(data.daily.at(-1)).toMatchObject({ day: new Date().toISOString().slice(0, 10), milestones: data.milestones });
+  expect(data.top_videos[0]).toEqual({ label: "Placeholder video: Personal Finance Basics", value: expect.any(Number), completed: expect.any(Number) });
+  await removeUsers([u]);
 });

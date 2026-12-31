@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { LogoMark } from "@/components/site/logo";
 import { SubmitButton } from "@/components/site/submit-button";
 import { getProfile } from "@/lib/auth";
-import { isSupabaseConfigured, publicEnv } from "@/lib/env";
+import { isGoogleConfigured } from "@/lib/env.server";
 import { safePath } from "@/lib/safe-path";
 import { signInWithGoogle } from "./actions";
 
@@ -16,22 +16,10 @@ const ERRORS: Record<string, string> = {
   exchange: "The sign-in link expired or was opened in another browser. Please try again.",
 };
 
-/** Asks Supabase whether Google is switched on, so visitors never land on a raw provider error. */
-async function isGoogleEnabled() {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const response = await fetch(`${publicEnv.supabaseUrl}/auth/v1/settings`, { headers: { apikey: publicEnv.supabaseKey! }, cache: "no-store", signal: AbortSignal.timeout(4000) });
-    return Boolean((await response.json())?.external?.google);
-  } catch {
-    return false;
-  }
-}
-
 export default async function SignInPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
   const next = safePath(params.next);
   if (await getProfile()) redirect(next);
-  const enabled = await isGoogleEnabled();
   const error = params.error ? ERRORS[params.error] : undefined;
   return (
     <div className="wrap flex justify-center py-16 sm:py-24">
@@ -40,7 +28,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <h1 className="mt-6 text-3xl">Sign in to LifeVerage</h1>
         <p className="mt-3 text-muted-foreground">Save your place in each video, unlock toolkits and find your downloads again.</p>
         {error && <p role="alert" className="mt-5 rounded-md border border-destructive/50 px-4 py-3 text-sm">{error}</p>}
-        {enabled ? (
+        {isGoogleConfigured ? (
           <form action={signInWithGoogle} className="mt-7">
             <input type="hidden" name="next" value={next} />
             <SubmitButton size="lg" variant="outline" className="w-full bg-white text-[#1f1f1f] hover:bg-[#f2f2f2] hover:text-[#1f1f1f]">

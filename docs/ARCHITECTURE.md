@@ -1,10 +1,9 @@
 # Architecture
 
 ```
-Browser ── pages, forms ──> Next.js on Hostinger ── as the visitor (RLS) ──> Supabase Postgres
-   │                             └── secret key: signed URLs, rate limits, view counts, tokens
-   ├── YouTube player (youtube-nocookie.com)
-   └── uploads and downloads with short-lived signed links ──> private Storage bucket
+Browser ── pages, forms, files ──> Next.js on Hostinger ──> MySQL (127.0.0.1)
+   │                                     └── private folder with the uploaded files
+   └── YouTube player (youtube-nocookie.com)
 ```
 
 | Folder | Contents |
@@ -12,20 +11,31 @@ Browser ── pages, forms ──> Next.js on Hostinger ── as the visitor (
 | `src/app` | Pages, and API routes under `api/` |
 | `src/components` | `ui` (shadcn), `site`, `toolkit`, `calculators`, `charts`, `dashboard`, `admin` |
 | `src/lib` | Data access, validation, calculators, encryption, YouTube clients |
-| `src/proxy.ts` | Session refresh and Content Security Policy |
-| `supabase` | Migrations (tables, functions, security) and seed data |
-| `scripts` | Sample files, admin promotion |
+| `src/proxy.ts` | Content Security Policy |
+| `database` | Tables and sample data |
+| `seed-files` | The nine sample files |
+| `scripts` | Local database, table setup, sample files, admin promotion |
 | `tests` | Unit, database, API and browser tests |
 
 ## Main decisions
 
-**Rules live in the database.** Progress, quiz marking, access and audit logging are SQL functions and triggers. A bug in a page cannot skip them. Admin actions also run under the admin's own session, so Row Level Security is a second check behind the API's.
+**All rules live in a few server files**, not in pages. MySQL has no row level security, so nothing but this code stands between a visitor and the data:
 
-**The secret key is used sparingly**: signed file links, rate limits, view counts, encrypted OAuth tokens, and checking whether a quiz exists. The caller is authorised first wherever private data is involved.
+| File | Responsible for |
+|---|---|
+| `src/lib/db.ts` | The only connection to MySQL. Values always go through placeholders |
+| `src/lib/learning.ts` | Progress, quizzes, access, rate limits |
+| `src/lib/admin-data.ts` | Every admin write. Checks the role again and writes the audit log in the same transaction |
+| `src/lib/session.ts`, `google.ts` | Sign-in and sessions |
+| `src/lib/storage.ts` | Uploaded files and signed download links |
+
+A new page or endpoint must get the person from `requireUser()`, `requireProfile()` or `requireAdmin()`, and must filter by that person's id. Never take a user id from the request.
+
+**Sign-in** uses Google's authorization code flow with PKCE, state and nonce. The browser gets a random token in an HttpOnly cookie; the database keeps only its hash. Suspending someone deletes their sessions.
 
 ## Watch tracking
 
-The browser sends its position every 10 seconds and on play, pause, seek and exit. `record_watch_heartbeat()`:
+The browser sends its position every 10 seconds and on play, pause, seek and exit. `recordHeartbeat()`:
 
 - takes the user from the session, never from the request
 - compares the progress claimed with the time that passed on the **server's** clock, allowing for playback speed
@@ -40,8 +50,9 @@ At 50% the milestone is set. By default it does not affect the files, which unlo
 `profiles`, `youtube_videos`, `toolkits`, `resources`, `watch_sessions`, `watch_progress`, `learning_quizzes`, `quiz_attempts`, `access_grants`, `download_logs`, as specified, plus:
 
 - `toolkit_view_counts`: daily page views without personal data
-- `audit_logs`: admin changes, written by triggers
-- `private.oauth_accounts`, `private.rate_limits`: in a schema the public API cannot reach
+- `sessions`: hashed session tokens
+- `audit_logs`: admin changes
+- `oauth_accounts`, `rate_limits`: used only by the server
 
 An access grant with an `expires_at` in the past is revoked, and is not granted again automatically.
 
@@ -49,15 +60,16 @@ An access grant with an `expires_at` in the past is revoked, and is not granted 
 
 | Risk | Protection |
 |---|---|
-| Reading other people's data | RLS on every table, read-own policies |
-| Becoming an admin | Role changes are blocked by a trigger unless an admin makes them |
-| Getting locked files | Private bucket, server check, links valid for 60 seconds, hidden file paths |
+| Reading other people's data | The user id comes from the session, and each query filters by it |
+| Becoming an admin | Role changes exist only in an admin function that checks the caller in the database |
+| Getting locked files | Folder without a web address, server check, links that last 60 seconds and work for one person, hidden file paths |
 | Seeing quiz answers | Questions reach learners only through a function that leaves answers out |
+| Stolen database copy | Session tokens are hashed and YouTube tokens encrypted |
 | Cross-site requests | Origin check on every write, SameSite cookies |
 | Script injection | React escaping and a nonce-based Content Security Policy |
 | SQL injection | Parameterised queries, Zod validation |
 | Dangerous uploads | Type list, 25 MB limit, content must match the extension |
-| Abuse | Rate limits stored in Postgres, so they hold across servers |
+| Abuse | Rate limits stored in MySQL, so they survive restarts |
 | Stolen OAuth tokens | AES-256-GCM, bound to the user, never sent to the browser |
 
 File checks confirm the format. They are not a virus scan.

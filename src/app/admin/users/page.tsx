@@ -5,22 +5,27 @@ import { Pager } from "@/components/admin/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { adminClient } from "@/lib/admin-queries";
+import { adminPage } from "@/lib/admin-queries";
 import { formatDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Users" };
 const SIZE = 25;
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { supabase } = await adminClient("/admin/users");
+  const { db } = await adminPage("/admin/users");
   const params = await searchParams;
-  const page = Math.max(1, Math.floor(Number(params.page)) || 1);
-  // Only plain name/email characters reach the filter, so its syntax cannot be altered.
-  const q = (params.q ?? "").replace(/[^\p{L}\p{N}@.+\- ]/gu, "").trim().slice(0, 80);
-  let query = supabase.from("profiles").select("id, email, full_name, role, account_status, created_at", { count: "exact" });
-  if (q) query = query.or(`email.ilike."%${q}%",full_name.ilike."%${q}%"`);
-  const { data, count, error } = await query.order("created_at", { ascending: false }).range((page - 1) * SIZE, page * SIZE - 1);
-  if (error && error.code !== "PGRST103") throw new Error(error.message);
+  const page = Math.min(100_000, Math.max(1, Math.floor(Number(params.page)) || 1));
+  const q = (params.q ?? "").trim().slice(0, 80);
+  const like = `%${q.replace(/[!%_]/g, "!$&")}%`;
+  const where = q ? "where email like ? escape '!' or full_name like ? escape '!'" : "";
+  const values = q ? [like, like] : [];
+  const [users, total] = await Promise.all([
+    db.rows<{ id: string; email: string; full_name: string | null; role: string; account_status: string; created_at: string }>(
+      `select id, email, full_name, role, account_status, created_at from profiles ${where} order by created_at desc, id limit ? offset ?`,
+      [...values, SIZE, (page - 1) * SIZE],
+    ),
+    db.one<{ n: number }>(`select count(*) as n from profiles ${where}`, values),
+  ]);
   return (
     <>
       <AdminHeader title="Users" />
@@ -28,11 +33,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         <Input name="q" type="search" defaultValue={q} placeholder="Name or email" aria-label="Search users by name or email" />
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      {!data?.length ? <p className="text-sm text-muted-foreground">{q ? `No users match “${q}”.` : "Nobody has signed in yet."}</p> : (
+      {!users.length ? <p className="text-sm text-muted-foreground">{q ? `No users match “${q}”.` : "Nobody has signed in yet."}</p> : (
         <Table>
           <TableHeader><TableRow><TableHead>User</TableHead><TableHead>Role</TableHead><TableHead>Status</TableHead><TableHead>Joined</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
           <TableBody>
-            {data.map((u) => (
+            {users.map((u) => (
               <TableRow key={u.id}>
                 <TableCell className="whitespace-normal"><span className="font-medium">{u.full_name || "No name"}</span><span className="block text-xs break-all text-muted-foreground">{u.email}</span></TableCell>
                 <TableCell>{u.role === "admin" ? "Admin" : "User"}</TableCell>
@@ -44,7 +49,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </TableBody>
         </Table>
       )}
-      <Pager page={page} pages={Math.ceil((count ?? 0) / SIZE)} href={(p) => `/admin/users?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`} />
+      <Pager page={page} pages={Math.ceil(total!.n / SIZE)} href={(p) => `/admin/users?${new URLSearchParams({ ...(q && { q }), page: String(p) })}`} />
     </>
   );
 }

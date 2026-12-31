@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { readJson, requireAdminApi, route, throwDbError } from "@/lib/api";
+import { createItem } from "@/lib/admin-data";
+import { readJson, requireAdminApi, route } from "@/lib/api";
 import { toolkitSchema } from "@/lib/validation";
 
 export const POST = route(async (request) => {
-  const { supabase } = await requireAdminApi(request);
-  const input = await readJson(request, toolkitSchema);
-  const { data, error } = await supabase.from("toolkits").insert(input).select().single();
-  if (error) throwDbError(error);
-  return NextResponse.json({ toolkit: data }, { status: 201 });
+  const admin = await requireAdminApi(request);
+  const toolkit = await createItem(admin.id, "toolkits", await readJson(request, toolkitSchema));
+  return NextResponse.json({ toolkit }, { status: 201 });
 });

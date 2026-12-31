@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { Empty, PageHeader } from "@/components/site/page";
 import { Library } from "@/components/toolkit/library";
 import { getProfile } from "@/lib/auth";
-import { getPublishedToolkits } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { getActiveGrants, getPublishedToolkits } from "@/lib/queries";
 
 export const metadata: Metadata = {
   title: "Free finance toolkits",
@@ -13,10 +12,7 @@ export const metadata: Metadata = {
 
 async function getUnlockedIds() {
   const profile = await getProfile();
-  if (!profile) return [];
-  const supabase = await createClient();
-  const { data } = await supabase.from("access_grants").select("toolkit_id, expires_at").eq("user_id", profile.id);
-  return (data ?? []).filter((g) => !g.expires_at || new Date(g.expires_at) > new Date()).map((g) => g.toolkit_id);
+  return profile ? (await getActiveGrants(profile.id)).map((g) => g.toolkit_id) : [];
 }
 
 export default async function ToolkitsPage() {

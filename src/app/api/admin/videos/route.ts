@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { readJson, requireAdminApi, route, throwDbError } from "@/lib/api";
+import { createItem } from "@/lib/admin-data";
+import { readJson, requireAdminApi, route } from "@/lib/api";
 import { videoSchema } from "@/lib/validation";
 
 export const POST = route(async (request) => {
-  const { supabase } = await requireAdminApi(request);
-  const input = await readJson(request, videoSchema);
-  const { data, error } = await supabase.from("youtube_videos").insert(input).select().single();
-  if (error) throwDbError(error);
-  return NextResponse.json({ video: data }, { status: 201 });
+  const admin = await requireAdminApi(request);
+  const video = await createItem(admin.id, "youtube_videos", await readJson(request, videoSchema));
+  return NextResponse.json({ video }, { status: 201 });
 });

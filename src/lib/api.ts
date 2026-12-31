@@ -2,26 +2,19 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { ApiError } from "./api-error";
 import { getProfile, type Profile } from "./auth";
-import { isSupabaseConfigured, publicEnv } from "./env";
-import { createAdminClient } from "./supabase/admin";
-import { createClient } from "./supabase/server";
+import { publicEnv } from "./env";
+import { isDatabaseConfigured, serverEnv } from "./env.server";
+import { consumeRateLimit } from "./learning";
 
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { ApiError };
 
 /** Turns thrown errors into JSON without leaking internals. */
 export function route<C>(handler: (request: Request, context: C) => Promise<Response>) {
   return async (request: Request, context: C) => {
     try {
-      if (!isSupabaseConfigured) {
+      if (!isDatabaseConfigured) {
         throw new ApiError(503, "not_configured", "The database is not connected yet.");
       }
       return await handler(request, context);
@@ -77,43 +70,23 @@ export async function requireUser(): Promise<Profile> {
   return profile;
 }
 
-/** Checks the role in the database, then hands back a client that is still bound by RLS. */
+/** Checks the role in the database. The admin functions check it once more inside their own transaction. */
 export async function requireAdminApi(request: Request) {
   if (request.method !== "GET") assertSameOrigin(request);
   const profile = await requireUser();
   if (profile.role !== "admin") throw new ApiError(403, "forbidden", "Only admins can do this.");
   await rateLimit(`admin:${profile.id}`, 120, 60);
-  return { profile, supabase: await createClient() };
+  return profile;
 }
 
 export async function rateLimit(key: string, limit: number, windowSeconds: number) {
-  const { data, error } = await createAdminClient().rpc("consume_rate_limit", {
-    p_key: key,
-    p_limit: limit,
-    p_window_seconds: windowSeconds,
-  });
-  if (error) throw error;
-  if (!data) throw new ApiError(429, "rate_limited", "Too many requests. Please wait a moment.");
+  if (!(await consumeRateLimit(key, limit, windowSeconds))) throw new ApiError(429, "rate_limited", "Too many requests. Please wait a moment.");
 }
 
 /** Hashed so that raw IP addresses are never stored. */
 export function visitorKey(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  return createHash("sha256").update(`${process.env.SUPABASE_SECRET_KEY}:${ip}`).digest("hex").slice(0, 24);
-}
-
-/** Maps constraint violations to messages an admin can act on. */
-export function throwDbError(error: { code?: string; message: string }): never {
-  if (error.code === "23505") {
-    if (error.message.includes("slug")) throw new ApiError(409, "duplicate", "Another toolkit already uses this URL slug.");
-    if (error.message.includes("youtube_video_id")) throw new ApiError(409, "duplicate", "This YouTube video has already been added.");
-    if (error.message.includes("video_id")) throw new ApiError(409, "duplicate", "Another toolkit is already linked to this video.");
-    throw new ApiError(409, "duplicate", "This already exists.");
-  }
-  if (error.code === "23503") throw new ApiError(400, "missing_reference", "The linked item no longer exists.");
-  if (error.code === "42501") throw new ApiError(403, "forbidden", "You are not allowed to do this.");
-  if (error.code === "PGRST116") throw new ApiError(404, "not_found", "Not found.");
-  throw error;
+  return createHash("sha256").update(`${serverEnv.appSecret}:${ip}`).digest("hex").slice(0, 24);
 }
 
 export type IdContext = { params: Promise<{ id: string }> };

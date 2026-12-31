@@ -1,6 +1,5 @@
-// Creates the sample spreadsheets and PDFs, then uploads them to the private storage bucket.
-// Usage: npm run seed:files            (create and upload)
-//        npm run seed:files -- --local (only write them to ./seed-files)
+// Creates the sample spreadsheets and PDFs in ./seed-files and notes their sizes in database/seed.sql.
+// Usage: npm run seed:files
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib";
@@ -328,8 +327,6 @@ const reviewGuide = () =>
     ["box", "Check nominees on bank accounts, insurance and investments"], ["box", "Review health and term insurance cover"], ["box", "Gather tax documents and proofs in one folder"], ["box", "Download your credit report and look for errors"], ["box", "Increase automatic savings if your income rose"], ["box", "Tell one trusted person where the important papers are"],
   ]);
 
-const TYPES: Record<string, string> = { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pdf: "application/pdf", csv: "text/csv" };
-
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const excel = async (book: ExcelJS.Workbook) => Buffer.from(await book.xlsx.writeBuffer());
@@ -346,19 +343,8 @@ async function main() {
   };
   for (const [name, data] of Object.entries(files)) writeFileSync(`${OUT}/${name}`, data);
   console.log(`Wrote ${Object.keys(files).length} files to ./${OUT}`);
-  if (process.argv.includes("--local")) return;
-
-  const { projectHost, supabase } = await import("./client");
-  for (const name of Object.keys(files)) {
-    const path = `seed/${name}`;
-    const data = readFileSync(`${OUT}/${name}`);
-    const upload = await supabase.storage.from("toolkit-resources").upload(path, data, { upsert: true, contentType: TYPES[name.split(".").pop()!] });
-    if (upload.error) throw new Error(`${name}: ${upload.error.message}`);
-    const row = await supabase.from("resources").update({ file_size: data.length }).eq("file_path", path).select("id");
-    if (row.error) throw new Error(`${name}: ${row.error.message}`);
-    if (!row.data.length) console.warn(`${name} was uploaded, but no resource row uses it. Did you load supabase/seed.sql?`);
-  }
-  console.log(`Uploaded to ${projectHost}`);
+  const seed = readFileSync("database/seed.sql", "utf8");
+  writeFileSync("database/seed.sql", seed.replace(/'seed\/([^']+)', '(\w+)', \d+/g, (_, name: string, type: string) => `'seed/${name}', '${type}', ${files[name].length}`));
 }
 
 main().catch((error: Error) => {

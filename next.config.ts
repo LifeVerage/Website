@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
   },
+  // The sample files are read from disk, so the build has to be told to take them along.
+  outputFileTracingIncludes: { "/api/**": ["./seed-files/*"] },
   // Leaves tests and scripts out, so the site builds without the dev dependencies.
   typescript: { tsconfigPath: "tsconfig.build.json" },
   turbopack: { root: __dirname },

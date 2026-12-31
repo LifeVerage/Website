@@ -1,8 +1,10 @@
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isSupabaseConfigured } from "./env";
-import { createClient } from "./supabase/server";
+import { db } from "./db";
+import { isDatabaseConfigured } from "./env.server";
+import { readSessionUserId } from "./session";
 
 export type Profile = {
   id: string;
@@ -15,18 +17,13 @@ export type Profile = {
   created_at: string;
 };
 
-/** The signed-in visitor, verified with Supabase Auth (not just decoded from the cookie). */
+/** The signed-in visitor. Role and status are read from the database on every request, so changes apply at once. */
 export const getProfile = cache(async (): Promise<Profile | null> => {
-  if (!isSupabaseConfigured) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-  if (!data.user) return null;
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, email, full_name, avatar_url, role, account_status, email_updates, created_at")
-    .eq("id", data.user.id)
-    .maybeSingle();
-  return profile;
+  await cookies(); // keeps pages dynamic even when the site is built without a database
+  if (!isDatabaseConfigured) return null;
+  const userId = await readSessionUserId();
+  if (!userId) return null;
+  return db.one<Profile>("select id, email, full_name, avatar_url, role, account_status, email_updates, created_at from profiles where id = ?", [userId]);
 });
 
 export async function requireProfile(returnTo: string) {

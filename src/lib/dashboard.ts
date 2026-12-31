@@ -1,26 +1,28 @@
 import "server-only";
-import { getPublishedToolkits, type Toolkit } from "./queries";
-import { createClient } from "./supabase/server";
+import { db } from "./db";
+import { getActiveGrants, getPublishedToolkits, type Toolkit } from "./queries";
 
 export type Progress = { video_id: string; valid_watched_seconds: number; progress_percentage: number; last_position_seconds: number; milestone_completed: boolean; updated_at: string };
 export type DownloadLog = { id: string; downloaded_at: string; resource: { id: string; title: string; file_type: string; toolkit_id: string } | null };
 
-/** Everything here is filtered to the given user as well as by Row Level Security. */
+/** Everything here is filtered to the given user, who must come from the session. */
 export async function getDashboard(userId: string) {
-  const supabase = await createClient();
-  const [toolkits, grants, progress, downloads, attempts] = await Promise.all([
+  type LogRow = { id: string; downloaded_at: string; resource_id: string; title: string; file_type: string; toolkit_id: string; is_published: boolean };
+  const [toolkits, grants, progressRows, logs, total, attempts] = await Promise.all([
     getPublishedToolkits(),
-    supabase.from("access_grants").select("toolkit_id, grant_reason, granted_at, expires_at").eq("user_id", userId),
-    supabase.from("watch_progress").select("video_id, valid_watched_seconds, progress_percentage, last_position_seconds, milestone_completed, updated_at").eq("user_id", userId).order("updated_at", { ascending: false }),
-    supabase.from("download_logs").select("id, downloaded_at, resource:resources(id, title, file_type, toolkit_id)", { count: "exact" }).eq("user_id", userId).order("downloaded_at", { ascending: false }).limit(100),
-    supabase.from("quiz_attempts").select("quiz_id, score, passed, created_at").eq("user_id", userId).order("created_at", { ascending: false }),
+    getActiveGrants(userId),
+    db.rows<Progress>("select video_id, valid_watched_seconds, progress_percentage, last_position_seconds, milestone_completed, updated_at from watch_progress where user_id = ? order by updated_at desc", [userId]),
+    db.rows<LogRow>(
+      `select l.id, l.downloaded_at, l.resource_id, r.title, r.file_type, r.toolkit_id, t.is_published from download_logs l
+       join resources r on r.id = l.resource_id join toolkits t on t.id = r.toolkit_id where l.user_id = ? order by l.downloaded_at desc limit 100`,
+      [userId],
+    ),
+    db.one<{ n: number }>("select count(*) as n from download_logs where user_id = ?", [userId]),
+    db.rows<{ quiz_id: string; score: number; passed: boolean; created_at: string }>("select quiz_id, score, passed, created_at from quiz_attempts where user_id = ? order by created_at desc", [userId]),
   ]);
-  for (const result of [grants, progress, downloads, attempts]) if (result.error) throw new Error(result.error.message);
-
-  const now = new Date();
-  const active = new Map((grants.data ?? []).filter((g) => !g.expires_at || new Date(g.expires_at) > now).map((g) => [g.toolkit_id, g]));
+  const downloads: DownloadLog[] = logs.map((l) => ({ id: l.id, downloaded_at: l.downloaded_at, resource: l.is_published ? { id: l.resource_id, title: l.title, file_type: l.file_type, toolkit_id: l.toolkit_id } : null }));
+  const active = new Map(grants.map((g) => [g.toolkit_id, g]));
   const unlocked = toolkits.filter((t) => active.has(t.id));
-  const progressRows = (progress.data ?? []) as unknown as Progress[];
   const learning = progressRows
     .map((p) => ({ progress: p, toolkit: toolkits.find((t) => t.video?.id === p.video_id) }))
     .filter((row): row is { progress: Progress; toolkit: Toolkit } => Boolean(row.toolkit));
@@ -30,9 +32,9 @@ export async function getDashboard(userId: string) {
     grantedAt: (id: string) => active.get(id)?.granted_at,
     learning,
     milestones: progressRows.filter((p) => p.milestone_completed).length,
-    downloads: (downloads.data ?? []) as unknown as DownloadLog[],
-    downloadCount: downloads.count ?? 0,
-    attempts: attempts.data ?? [],
+    downloads,
+    downloadCount: total?.n ?? 0,
+    attempts,
     availableResources: unlocked.reduce((sum, t) => sum + t.resources.length, 0),
   };
 }
