@@ -5,7 +5,7 @@ import { FILE_TYPES, type FileType } from "@/lib/constants";
 import { createAdminClient, RESOURCE_BUCKET } from "@/lib/supabase/admin";
 import { uploadRequestSchema } from "@/lib/validation";
 
-/** Files go straight from the browser to private storage, because Vercel limits request bodies to 4.5 MB. */
+/** Files go straight from the browser to private storage, so uploads do not pass through the web server or its size limits. */
 export const POST = route(async (request) => {
   await requireAdminApi(request);
   const { file_name } = await readJson(request, uploadRequestSchema);

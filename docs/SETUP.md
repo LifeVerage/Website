@@ -1,6 +1,6 @@
 # Setup
 
-Replace `YOUR-SITE` with your address, for example `https://example.com`. Keep every secret in `.env.local` on your computer and in Vercel's settings. Never put one in the code or in a chat.
+Replace `YOUR-SITE` with your address, for example `https://example.com`. Keep every secret in `.env.local` on your computer and in Hostinger's environment variables. Never put one in the code or in a chat.
 
 ## 1. Supabase (required)
 

@@ -8,10 +8,9 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
   },
-  turbopack: {
-    root: __dirname,
-    rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
-  },
+  // Leaves tests and scripts out, so the site builds without the dev dependencies.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
+  turbopack: { root: __dirname },
   async headers() {
     return [
       {

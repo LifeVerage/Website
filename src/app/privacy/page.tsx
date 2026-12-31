@@ -21,7 +21,7 @@ export default function PrivacyPage() {
       <p>Videos play through YouTube&apos;s embedded player, and this site uses YouTube API Services. By playing a video you agree to the <a href="https://www.youtube.com/t/terms" rel="noopener noreferrer" target="_blank">YouTube Terms of Service</a>, and Google may process data as described in the <a href="https://policies.google.com/privacy" rel="noopener noreferrer" target="_blank">Google Privacy Policy</a>.</p>
       <p>If you choose to check your subscription, we ask Google for read-only access to your YouTube account and use it only to see whether your subscriptions include the LifeVerage channel. We do not store your list of subscriptions. The access token is stored encrypted until you disconnect. You can disconnect in your settings, or at any time from <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer" target="_blank">your Google Account permissions</a>.</p>
       <h2>Service providers</h2>
-      <p>Supabase stores the database and files, Vercel hosts the site, and Google provides sign-in and video. Google Analytics is used only if you allow it; see the <Link href="/cookies">Cookie Policy</Link>.</p>
+      <p>Supabase stores the database and files, Hostinger hosts the site, and Google provides sign-in and video. Google Analytics is used only if you allow it; see the <Link href="/cookies">Cookie Policy</Link>.</p>
       <h2>Keeping and deleting data</h2>
       <p>We keep account data while your account exists. To get a copy of your data, correct it or delete your account, use the details on the <Link href="/contact">contact page</Link>. Deleting an account removes its progress, quiz attempts, downloads and connected tokens.</p>
       <h2>Children</h2>

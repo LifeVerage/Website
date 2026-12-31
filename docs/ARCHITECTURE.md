@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-Browser ── pages, forms ──> Next.js on Vercel ── as the visitor (RLS) ──> Supabase Postgres
+Browser ── pages, forms ──> Next.js on Hostinger ── as the visitor (RLS) ──> Supabase Postgres
    │                             └── secret key: signed URLs, rate limits, view counts, tokens
    ├── YouTube player (youtube-nocookie.com)
    └── uploads and downloads with short-lived signed links ──> private Storage bucket

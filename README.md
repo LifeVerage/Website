@@ -25,7 +25,7 @@ Google sign-in does not exist on the local backend, and the sign-in page says so
 | Document | Contents |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Supabase, Google sign-in, YouTube keys, first admin |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Putting it live on Vercel, launch checklist |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Putting it live on Hostinger, launch checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built, database, security, watch tracking |
 | [docs/TESTING.md](docs/TESTING.md) | Automated tests and what they cover |
 
