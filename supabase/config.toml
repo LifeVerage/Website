@@ -1,0 +1,14 @@
+project_id = "lifeverage-finance-toolkit-hub"
+
+[api]
+schemas = ["public", "graphql_public"]
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+
+# Used by the Supabase CLI only. The hosted project is configured in the dashboard, see docs/SETUP.md.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
