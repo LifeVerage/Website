@@ -9,7 +9,8 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy Policy" intro="What this site collects, why it is needed, and how you can have it removed.">
       <h2>What we collect</h2>
       <ul>
-        <li><strong>Account details.</strong> When you sign in with Google we receive your name, email address and profile picture. We never see your Google password.</li>
+        <li><strong>Toolkit unlock details.</strong> When you unlock a free toolkit, we collect your name, email address and phone number so we can unlock your files and share toolkit updates.</li>
+        <li><strong>Account details (optional).</strong> If you sign in with Google we receive your name, email address and profile picture. We never see your Google password.</li>
         <li><strong>Learning activity.</strong> For signed-in visitors we save which parts of a video were played, quiz scores, unlocked toolkits and downloads.</li>
         <li><strong>Security data.</strong> To limit abuse, we keep a scrambled (hashed) form of your IP address for a short time. The address itself is not stored in our database.</li>
         <li><strong>Page views.</strong> We count how many times each toolkit page is opened each day. This count is not linked to you.</li>

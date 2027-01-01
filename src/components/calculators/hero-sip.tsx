@@ -4,36 +4,40 @@ import { useState } from "react";
 import { StackedChart } from "@/components/charts/stacked-chart";
 import { Slider } from "@/components/ui/slider";
 import { sip } from "@/lib/calculators";
-import { formatINR } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 
-const ASSUMED_RETURN = 10;
+const ASSUMED_RETURN = 8;
 
 /** A working calculator in the hero rather than a picture of one. */
 export function HeroSip() {
-  const [monthly, setMonthly] = useState(10000);
+  const [monthly, setMonthly] = useState(500);
   const [years, setYears] = useState(20);
   const result = sip(monthly, ASSUMED_RETURN, years);
   return (
-    <section aria-label="Try the SIP calculator" className="rounded-lg border bg-card p-5 shadow-card sm:p-7">
+    <section aria-label="Try the monthly investing calculator" className="rounded-xl border bg-card p-6 shadow-card sm:p-7">
+      <div className="mb-4 flex items-center justify-between gap-2 border-b pb-3">
+        <span className="text-xs font-semibold tracking-wider text-brass uppercase">Interactive Wealth Preview</span>
+        <span className="text-xs text-muted-foreground">USD / CAD</span>
+      </div>
       <div className="grid grid-cols-2 gap-5">
-        <Control label="Every month" value={formatINR(monthly)}>
-          <Slider aria-label="Monthly investment" min={1000} max={50000} step={1000} value={[monthly]} onValueChange={([v]) => setMonthly(v)} />
+        <Control label="Invest every month" value={formatCurrency(monthly)}>
+          <Slider aria-label="Monthly investment" min={100} max={5000} step={50} value={[monthly]} onValueChange={([v]) => setMonthly(v)} />
         </Control>
-        <Control label="For" value={`${years} years`}>
+        <Control label="Time horizon" value={`${years} years`}>
           <Slider aria-label="Years" min={5} max={35} step={1} value={[years]} onValueChange={([v]) => setYears(v)} />
         </Control>
       </div>
       <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-t pt-5" aria-live="polite">
         <div>
-          <p className="text-sm text-muted-foreground">Estimated value</p>
-          <p className="nums font-display text-3xl font-bold tracking-tight sm:text-4xl">{formatINR(result.maturity)}</p>
+          <p className="text-sm text-muted-foreground">Estimated future value</p>
+          <p className="nums font-display text-3xl font-bold tracking-tight sm:text-4xl">{formatCurrency(result.maturity)}</p>
         </div>
-        <p className="nums text-sm text-muted-foreground">{formatINR(result.invested)} of that is your own money</p>
+        <p className="nums text-sm text-muted-foreground">{formatCurrency(result.invested)} contributed by you</p>
       </div>
       <div className="mt-5">
-        <StackedChart data={result.series} baseLabel="Invested" extraLabel="Estimated returns" caption="Invested amount and estimated returns by year" height={200} showTable={false} />
+        <StackedChart data={result.series} baseLabel="Invested" extraLabel="Estimated growth" caption="Invested amount and estimated growth by year" height={200} showTable={false} />
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">Assumes a steady {ASSUMED_RETURN}% a year. Real returns vary and are not guaranteed.</p>
+      <p className="mt-3 text-xs text-muted-foreground">Illustrates a steady {ASSUMED_RETURN}% annual return. Real market returns vary and are not guaranteed.</p>
     </section>
   );
 }

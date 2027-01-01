@@ -16,7 +16,10 @@ export function Footer() {
       <div className="wrap grid gap-10 py-12 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-3 text-sm font-medium text-foreground">
+            Understand money. Master your decisions. Build your wealth.
+          </p>
+          <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
             Educational content only. Nothing here is financial, tax or investment advice, and calculator results are estimates.
           </p>
         </div>

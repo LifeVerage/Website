@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { formatINR, formatINRShort } from "@/lib/format";
+import { formatCurrency, formatCurrencyShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type StackedPoint = { year: number; base: number; extra: number };
@@ -99,7 +99,7 @@ export function StackedChart({ data, baseLabel, extraLabel, kind = "area", capti
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} className="stroke-chart-grid" />
-              <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" className="nums fill-muted-foreground text-[11px]">{formatINRShort(t)}</text>
+              <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" className="nums fill-muted-foreground text-[11px]">{formatCurrencyShort(t)}</text>
             </g>
           ))}
           {data.map((d, i) =>
@@ -151,7 +151,7 @@ export function StackedChart({ data, baseLabel, extraLabel, kind = "area", capti
               <TipRow className="bg-chart-base" label={baseLabel} value={point.base} />
               <p className="nums mt-1.5 flex justify-between border-t pt-1.5 font-medium">
                 <span>Total</span>
-                {formatINR(total(point))}
+                {formatCurrency(total(point))}
               </p>
             </>
           )}
@@ -174,9 +174,9 @@ export function StackedChart({ data, baseLabel, extraLabel, kind = "area", capti
                 {data.map((d) => (
                   <tr key={d.year} className="border-t">
                     <th scope="row" className="p-2 text-left font-normal">{Number.isInteger(d.year) ? d.year : d.year.toFixed(1)}</th>
-                    <td className="p-2">{formatINR(d.base)}</td>
-                    <td className="p-2">{formatINR(d.extra)}</td>
-                    <td className="p-2">{formatINR(total(d))}</td>
+                    <td className="p-2">{formatCurrency(d.base)}</td>
+                    <td className="p-2">{formatCurrency(d.extra)}</td>
+                    <td className="p-2">{formatCurrency(total(d))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -205,6 +205,6 @@ const TipRow = ({ className, label, value }: { className: string; label: string;
   <p className="nums mt-1 flex items-center gap-1.5 text-muted-foreground">
     <span aria-hidden className={cn("size-2 rounded-[2px]", className)} />
     <span className="mr-auto">{label}</span>
-    <span className="text-foreground">{formatINR(value)}</span>
+    <span className="text-foreground">{formatCurrency(value)}</span>
   </p>
 );
