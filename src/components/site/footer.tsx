@@ -23,7 +23,17 @@ export function Footer() {
             Educational content only. Nothing here is financial, tax or investment advice, and calculator results are estimates.
           </p>
         </div>
-        <FooterColumn title="Explore" links={[["Toolkits", "/toolkits"], ["Calculators", "/calculators"], ["About", "/about"], ["Contact", "/contact"]]} />
+        <FooterColumn
+          title="Explore"
+          links={[
+            ["Toolkits", "/toolkits"],
+            ["Calculators", "/calculators"],
+            ["USA Planning", "/usa"],
+            ["Canada Planning", "/canada"],
+            ["About Marcus", "/about"],
+            ["Contact", "/contact"],
+          ]}
+        />
         <FooterColumn
           title="Legal"
           links={[["Privacy Policy", "/privacy"], ["Terms of Use", "/terms"], ["Disclaimer", "/disclaimer"], ["Cookie Policy", "/cookies"]]}

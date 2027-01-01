@@ -206,3 +206,14 @@ create table toolkit_leads (
   key toolkit_leads_created_idx (created_at),
   constraint toolkit_leads_toolkit_fk foreign key (toolkit_id) references toolkits (id) on delete set null
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;
+
+create table newsletter_subscribers (
+  id char(36) character set ascii collate ascii_bin not null primary key,
+  email varchar(320) not null unique,
+  country char(2) character set ascii collate ascii_bin not null default 'US' check (country in ('US', 'CA')),
+  consent boolean not null default true,
+  status varchar(16) not null default 'active' check (status in ('active', 'unsubscribed')),
+  created_at datetime(3) not null default current_timestamp(3),
+  updated_at datetime(3) not null default current_timestamp(3) on update current_timestamp(3),
+  key newsletter_created_idx (created_at)
+) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;

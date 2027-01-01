@@ -3,26 +3,27 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Light */
+/* Light: Warm White, Deep Navy, Muted Gold, Sage Green */
 :root {
-  --background: #f6f7f9;
-  --surface: #eceff3;
+  --background: #faf9f6;
+  --surface: #f1efe9;
   --card: #ffffff;
-  --foreground: #10151d;
-  --muted-foreground: #55606f;
-  --brass: #866318;          /* accent text and icons: 5:1 on white */
-  --sage: #47705a;
-  --primary: #c9a65b;
-  --primary-foreground: #17120a;
-  --border: #d9dee6;
-  --input: #aeb7c4;
+  --foreground: #0f1d33;
+  --muted-foreground: #4c5a6e;
+  --navy: #0f1d33;
+  --brass: #8a6820;          /* muted gold text & icons: high contrast on light */
+  --sage: #466d5a;
+  --primary: #c49a45;
+  --primary-foreground: #0f1d33;
+  --border: #ddd9ce;
+  --input: #b8b3a6;
   --ring: #a67c1f;
   --success: #1c7a43;
   --destructive: #b3372f;
-  --chart-base: #a67c1f;
-  --chart-extra: #0c8a72;
-  --chart-grid: #e4e8ee;
-  --shadow-card: 0 1px 2px rgb(16 21 29 / 0.05), 0 8px 24px -16px rgb(16 21 29 / 0.18);
+  --chart-base: #0f1d33;
+  --chart-extra: #466d5a;
+  --chart-grid: #e6e3da;
+  --shadow-card: 0 1px 2px rgb(15 29 51 / 0.05), 0 10px 26px -18px rgb(15 29 51 / 0.16);
   color-scheme: light;
 }
 
@@ -51,7 +52,7 @@
 
 @theme inline {
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-display: var(--font-manrope), var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-montserrat), var(--font-inter), system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-surface: var(--surface);
