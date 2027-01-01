@@ -26,6 +26,7 @@ type Props = {
   signedIn: boolean;
   signInHref: string;
   needsMilestone: boolean;
+  hideSignInPrompt?: boolean;
   initial: { watched: number; position: number; milestone: boolean };
 };
 
@@ -33,7 +34,7 @@ type Props = {
  * The browser only reports position and state. The server decides what counts, using its own clock,
  * so nothing here is trusted: see record_watch_heartbeat() in the migrations.
  */
-export function LearningPlayer({ video, signedIn, signInHref, needsMilestone, initial }: Props) {
+export function LearningPlayer({ video, signedIn, signInHref, needsMilestone, hideSignInPrompt, initial }: Props) {
   const router = useRouter();
   const mount = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
@@ -237,11 +238,11 @@ export function LearningPlayer({ video, signedIn, signInHref, needsMilestone, in
           )}
           {notice && <p role="status" className="mt-3 rounded-md border border-brass/50 px-4 py-3 text-sm">{notice}</p>}
         </div>
-      ) : (
+      ) : !hideSignInPrompt ? (
         <p className="mt-4 text-sm text-muted-foreground">
           You are watching without an account, so progress is not saved. <Link href={signInHref} className="link">Sign in to save it</Link>
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

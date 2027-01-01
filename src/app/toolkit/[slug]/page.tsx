@@ -85,6 +85,7 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
                 signedIn={Boolean(profile)}
                 signInHref={signInHref}
                 needsMilestone={needsMilestone}
+                hideSignInPrompt={isLeadYouTube}
                 initial={{ watched: learner?.watched ?? 0, position: learner?.position ?? 0, milestone: learner?.milestone ?? false }}
               />
               <h2 className="mt-8 text-xl">{toolkit.video.title}</h2>

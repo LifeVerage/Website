@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Check, Circle, ExternalLink, Loader2, LockOpen, Play, RefreshCw } from "lucide-react";
+import { Check, Download, ExternalLink, Loader2, Lock, LockOpen, Play, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,10 +30,10 @@ type Props = {
 };
 
 const NOTICE_TEXT: Record<string, { text: string; tone: "ok" | "warn" }> = {
-  subscribed: { text: "YouTube subscription verified! Your download is now unlocked.", tone: "ok" },
-  not_subscribed: { text: "We checked your YouTube account and didn't find a subscription to LifeVerage yet. Subscribe on YouTube first, then click Verify again.", tone: "warn" },
-  unavailable: { text: "Could not verify your YouTube subscriptions on this Google account. Make sure you are signed into the Google account you subscribed with and try again.", tone: "warn" },
-  cancelled: { text: "YouTube verification was cancelled. Verify your subscription to unlock the download.", tone: "warn" },
+  subscribed: { text: "YouTube subscription verified! Your workbook is now unlocked.", tone: "ok" },
+  not_subscribed: { text: "We didn't find a LifeVerage subscription on that account yet. Subscribe on YouTube first, then verify again.", tone: "warn" },
+  unavailable: { text: "Could not verify subscriptions on that Google account. Try again with the account you subscribed with.", tone: "warn" },
+  cancelled: { text: "Verification was cancelled. Complete YouTube verification to unlock your workbook.", tone: "warn" },
   failed: { text: "Verification could not be completed. Please try again.", tone: "warn" },
 };
 
@@ -44,11 +45,17 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
   const [email, setEmail] = useState(initialLead?.email ?? "");
   const [phone, setPhone] = useState(initialLead?.phone ?? "");
   const [busy, setBusy] = useState(false);
-  const [clickedSubscribe, setClickedSubscribe] = useState(false);
+  const [subState, setSubState] = useState<"idle" | "checking" | "ready">("idle");
   const [confirming, setConfirming] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (subState !== "checking") return;
+    const t = setTimeout(() => setSubState("ready"), 3000);
+    return () => clearTimeout(t);
+  }, [subState]);
 
   const subscribeHref = (() => {
     try {
@@ -78,7 +85,7 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     }
     setLead(result.data.lead);
     setEditing(false);
-    toast.success("Details saved! Now subscribe on YouTube to unlock your free download.");
+    toast.success("Details saved! Complete Step 2 to unlock your workbook.");
     router.refresh();
   }
 
@@ -93,7 +100,7 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
       return;
     }
     setLead((prev) => (prev ? { ...prev, youtube_subscribed: true } : prev));
-    toast.success("Unlocked! You can download your toolkit now.");
+    toast.success("Workbook unlocked! Click Download below.");
     router.refresh();
   }
 
@@ -109,7 +116,7 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     if (result.data.status === "subscribed") {
       setLead((prev) => (prev ? { ...prev, youtube_subscribed: true } : prev));
       setLiveStatus("subscribed");
-      toast.success("YouTube subscription verified! Download unlocked.");
+      toast.success("YouTube subscription verified! Workbook unlocked.");
       router.refresh();
     } else if (result.data.status === "not_found") {
       setLiveStatus("not_subscribed");
@@ -121,191 +128,255 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     }
   }
 
-  const steps = [
-    { label: "Enter your name, email & phone", done: Boolean(lead) },
-    {
-      label: subscriptionConfigured ? "Subscribe to LifeVerage on YouTube & verify" : "Subscribe to LifeVerage on YouTube",
-      done: isUnlocked,
-    },
-  ];
+  const step1Done = Boolean(lead);
 
   return (
-    <aside className="rounded-lg border bg-card p-6 shadow-card lg:sticky lg:top-24">
-      <h2 className="flex items-center gap-2 text-xl">
-        {isUnlocked ? (
-          <>
-            <LockOpen aria-hidden className="size-5 text-success" /> Download Unlocked
-          </>
-        ) : (
-          "Get this free toolkit"
-        )}
-      </h2>
-
-      <ol className="mt-5 space-y-3.5 text-sm">
-        {steps.map((step) => (
-          <li key={step.label} className={cn("flex items-start gap-3", step.done && "text-muted-foreground")}>
-            {step.done ? (
-              <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
+    <aside className="overflow-hidden rounded-xl border bg-card shadow-card lg:sticky lg:top-24">
+      {/* Top accent header */}
+      <div className="flex items-center gap-3 border-b bg-surface/70 px-5 py-4">
+        <Image
+          src="/images/marcus.jpg"
+          alt="Marcus"
+          width={40}
+          height={40}
+          className="size-10 shrink-0 rounded-full border object-cover object-top"
+        />
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 text-base font-bold">
+            {isUnlocked ? (
+              <>
+                <LockOpen aria-hidden className="size-4 text-success" /> Workbook Unlocked
+              </>
             ) : (
-              <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-input" />
+              "Free Toolkit Access"
             )}
-            <span>
-              {step.label}
-              <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-
-      {notice && (
-        <p
-          role="status"
-          className={cn(
-            "mt-5 rounded-md border px-3 py-2.5 text-xs leading-relaxed",
-            notice.tone === "ok"
-              ? "border-success/40 bg-success/10 text-foreground"
-              : "border-destructive/40 bg-destructive/10 text-foreground",
-          )}
-        >
-          {notice.text}
-        </p>
-      )}
-
-      {isUnlocked ? (
-        <div className="mt-6 space-y-3">
-          {!notice && (
-            <p className="rounded-md border border-success/40 bg-success/10 px-3 py-2.5 text-xs leading-relaxed text-foreground">
-              Thanks for subscribing to LifeVerage! Your toolkit files are ready to download below.
-            </p>
-          )}
-          <Button asChild size="lg" className="w-full">
-            <a href="#resources">Go to Download</a>
-          </Button>
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {isUnlocked ? "Ready for instant .xlsx download" : "2 quick steps · No sign-in needed"}
+          </p>
         </div>
-      ) : editing || !lead ? (
-        <form onSubmit={submitLead} className="mt-6 space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="lead-name">Full name</Label>
-            <Input
-              id="lead-name"
-              name="full_name"
-              autoComplete="name"
-              placeholder="Your name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={120}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lead-email">Email ID</Label>
-            <Input
-              id="lead-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              maxLength={320}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lead-phone">Phone number</Label>
-            <Input
-              id="lead-phone"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              placeholder="+1 555 000 0000"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              required
-              minLength={7}
-              maxLength={30}
-            />
-          </div>
-          {error && (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
-          <Button type="submit" size="lg" className="w-full" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : null}
-            Continue to Step 2
-          </Button>
-        </form>
-      ) : (
-        <div className="mt-6 space-y-3">
-          <div className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-medium text-foreground">{lead.full_name}</span>
-              <button type="button" onClick={() => setEditing(true)} className="link shrink-0">
-                Edit
-              </button>
-            </div>
-            <p className="truncate">{lead.email} · {lead.phone}</p>
-          </div>
+      </div>
 
-          <Button asChild size="lg" className="w-full bg-[#cc0000] text-white hover:bg-[#b30000]">
-            <a
-              href={subscribeHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setClickedSubscribe(true)}
-            >
-              <Play className="size-4 fill-current" /> 1. Subscribe on YouTube <ExternalLink className="size-3.5" />
-            </a>
-          </Button>
-
-          {subscriptionConfigured ? (
-            lead.has_youtube_token ? (
-              <div className="space-y-2">
-                <Button size="lg" className="w-full" onClick={recheckSubscription} disabled={rechecking}>
-                  {rechecking ? <Loader2 className="animate-spin" /> : <RefreshCw className="size-4" />}
-                  2. Re-check YouTube Subscription
-                </Button>
-                <form action="/api/youtube/connect" method="post">
-                  <input type="hidden" name="return_to" value={returnTo} />
-                  <input type="hidden" name="mode" value="lead" />
-                  <Button type="submit" variant="ghost" size="sm" className="w-full text-xs text-muted-foreground">
-                    Switch Google / YouTube account
-                  </Button>
-                </form>
-              </div>
-            ) : (
-              <form action="/api/youtube/connect" method="post">
-                <input type="hidden" name="return_to" value={returnTo} />
-                <input type="hidden" name="mode" value="lead" />
-                <Button type="submit" size="lg" className="w-full">
-                  2. Verify YouTube Subscription
-                </Button>
-              </form>
-            )
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="lg"
-                variant={clickedSubscribe ? "default" : "outline"}
-                className="w-full"
-                disabled={!clickedSubscribe || confirming}
-                onClick={confirmSubscribed}
-              >
-                {confirming ? <Loader2 className="animate-spin" /> : <Check className="size-4" />}
-                2. I&apos;ve Subscribed — Unlock Download
-              </Button>
-              {!clickedSubscribe && (
-                <p className="text-center text-xs text-muted-foreground">
-                  Subscribe to the LifeVerage YouTube channel above first, then click Unlock Download.
-                </p>
+      <div className="p-5">
+        {/* Compact 2-step progress pills */}
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div
+            className={cn(
+              "flex items-center gap-1.5 rounded-md border px-2.5 py-2 font-medium",
+              step1Done ? "border-success/40 bg-success/10 text-foreground" : "border-brass/50 bg-surface text-foreground",
+            )}
+          >
+            <span
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                step1Done ? "bg-success text-white" : "bg-primary text-primary-foreground",
               )}
-            </>
-          )}
+            >
+              {step1Done ? <Check className="size-2.5" /> : "1"}
+            </span>
+            <span className="truncate">Your details</span>
+          </div>
+          <div
+            className={cn(
+              "flex items-center gap-1.5 rounded-md border px-2.5 py-2 font-medium",
+              isUnlocked
+                ? "border-success/40 bg-success/10 text-foreground"
+                : step1Done
+                  ? "border-brass/50 bg-surface text-foreground"
+                  : "border-border bg-background text-muted-foreground",
+            )}
+          >
+            <span
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                isUnlocked ? "bg-success text-white" : step1Done ? "bg-[#cc0000] text-white" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {isUnlocked ? <Check className="size-2.5" /> : "2"}
+            </span>
+            <span className="truncate">Subscribe</span>
+          </div>
         </div>
-      )}
+
+        {notice && (
+          <p
+            role="status"
+            className={cn(
+              "mt-4 rounded-md border px-3 py-2.5 text-xs leading-relaxed",
+              notice.tone === "ok"
+                ? "border-success/40 bg-success/10 text-foreground"
+                : "border-destructive/40 bg-destructive/10 text-foreground",
+            )}
+          >
+            {notice.text}
+          </p>
+        )}
+
+        {isUnlocked ? (
+          <div className="mt-5 space-y-3">
+            {!notice && (
+              <p className="rounded-lg border border-success/30 bg-success/10 px-3.5 py-3 text-xs leading-relaxed text-foreground">
+                You&apos;re all set! Thank you for subscribing to LifeVerage — your Excel workbook is ready below.
+              </p>
+            )}
+            <Button asChild size="lg" className="h-11 w-full font-semibold">
+              <a href="#resources">
+                <Download className="size-4" /> Download Workbook
+              </a>
+            </Button>
+          </div>
+        ) : editing || !lead ? (
+          <form onSubmit={submitLead} className="mt-5 space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="lead-name" className="text-xs font-medium">Full name</Label>
+              <Input
+                id="lead-name"
+                name="full_name"
+                autoComplete="name"
+                placeholder="Your full name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                minLength={2}
+                maxLength={120}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="lead-email" className="text-xs font-medium">Email ID</Label>
+              <Input
+                id="lead-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                maxLength={320}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="lead-phone" className="text-xs font-medium">Phone number</Label>
+              <Input
+                id="lead-phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+1 555 000 0000"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+                minLength={7}
+                maxLength={30}
+              />
+            </div>
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+            <Button type="submit" size="lg" className="h-11 w-full font-semibold" disabled={busy}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              Continue to Step 2
+            </Button>
+          </form>
+        ) : (
+          <div className="mt-5 space-y-4">
+            {/* Saved details card */}
+            <div className="rounded-lg border bg-surface/60 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-semibold text-foreground">{lead.full_name}</span>
+                <button type="button" onClick={() => setEditing(true)} className="link shrink-0 text-[11px]">
+                  Edit
+                </button>
+              </div>
+              <p className="mt-0.5 truncate text-muted-foreground">{lead.email}</p>
+            </div>
+
+            {/* Step 2 instructions & crisp buttons */}
+            <div className="space-y-2.5">
+              <Button
+                asChild
+                size="lg"
+                className="h-11 w-full bg-[#cc0000] px-4 font-semibold text-white shadow-xs hover:bg-[#b30000]"
+              >
+                <a
+                  href={subscribeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setSubState((s) => (s === "ready" ? "ready" : "checking"))}
+                >
+                  <Play className="size-4 shrink-0 fill-current" />
+                  <span className="truncate">Subscribe to @LifeVerage</span>
+                  <ExternalLink className="size-3.5 shrink-0 opacity-85" />
+                </a>
+              </Button>
+
+              {subscriptionConfigured ? (
+                lead.has_youtube_token ? (
+                  <div className="space-y-2">
+                    <Button size="lg" className="h-11 w-full px-4 font-semibold" onClick={recheckSubscription} disabled={rechecking}>
+                      {rechecking ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4 shrink-0" />}
+                      <span>Re-check Subscription</span>
+                    </Button>
+                    <form action="/api/youtube/connect" method="post">
+                      <input type="hidden" name="return_to" value={returnTo} />
+                      <input type="hidden" name="mode" value="lead" />
+                      <Button type="submit" variant="ghost" size="sm" className="w-full text-xs text-muted-foreground">
+                        Switch Google account
+                      </Button>
+                    </form>
+                  </div>
+                ) : (
+                  <form action="/api/youtube/connect" method="post">
+                    <input type="hidden" name="return_to" value={returnTo} />
+                    <input type="hidden" name="mode" value="lead" />
+                    <Button type="submit" size="lg" className="h-11 w-full px-4 font-semibold">
+                      <LockOpen className="size-4 shrink-0" />
+                      <span>Verify &amp; Unlock</span>
+                    </Button>
+                  </form>
+                )
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    size="lg"
+                    variant={subState === "ready" ? "default" : "outline"}
+                    className="h-11 w-full px-4 font-semibold"
+                    disabled={subState !== "ready" || confirming}
+                    onClick={confirmSubscribed}
+                  >
+                    {confirming || subState === "checking" ? (
+                      <>
+                        <Loader2 className="size-4 shrink-0 animate-spin" />
+                        <span>{subState === "checking" ? "Confirming..." : "Unlocking..."}</span>
+                      </>
+                    ) : subState === "ready" ? (
+                      <>
+                        <LockOpen className="size-4 shrink-0" />
+                        <span>Unlock Free Workbook</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="size-4 shrink-0" />
+                        <span>Unlock Free Workbook</span>
+                      </>
+                    )}
+                  </Button>
+                  <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+                    {subState === "idle"
+                      ? "Click Subscribe above first, then return here to unlock your download."
+                      : subState === "checking"
+                        ? "Subscribe on YouTube in the new tab — unlocking in a moment..."
+                        : "Ready! Click Unlock Free Workbook above for instant download."}
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </aside>
   );
 }

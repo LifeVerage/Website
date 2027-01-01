@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 export function ThemeProvider({ nonce, children }: { nonce?: string; children: React.ReactNode }) {
   return (
-    <Provider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange nonce={nonce}>
+    <Provider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange nonce={nonce}>
       {children}
     </Provider>
   );

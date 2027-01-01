@@ -19,15 +19,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(publicEnv.siteUrl),
   title: { default: "LifeVerage Finance Toolkit Hub", template: "%s | LifeVerage" },
   description,
-  openGraph: { type: "website", siteName: "LifeVerage", locale: "en_IN", title: "LifeVerage Finance Toolkit Hub", description },
+  openGraph: { type: "website", siteName: "LifeVerage", locale: "en_US", title: "LifeVerage Finance Toolkit Hub", description },
   twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0D1117" },
-    { media: "(prefers-color-scheme: light)", color: "#F6F7F9" },
-  ],
+  themeColor: "#F6F7F9",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
