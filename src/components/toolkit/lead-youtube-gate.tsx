@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Circle, ExternalLink, Loader2, LockOpen, RefreshCw } from "lucide-react";
+import { Check, Circle, ExternalLink, Loader2, LockOpen, Play } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,15 +28,7 @@ type Props = {
   youtubeNotice?: string;
 };
 
-const NOTICE_TEXT: Record<string, { text: string; tone: "ok" | "warn" }> = {
-  subscribed: { text: "YouTube subscription verified! Your download is now unlocked.", tone: "ok" },
-  not_subscribed: { text: "You are not subscribed to LifeVerage yet. Subscribe on YouTube first, then click Verify again.", tone: "warn" },
-  unavailable: { text: "Could not verify your YouTube subscriptions. Make sure your subscriptions are accessible on this Google account and try again.", tone: "warn" },
-  cancelled: { text: "YouTube verification was cancelled. Connect your YouTube account to unlock the download.", tone: "warn" },
-  failed: { text: "Verification could not be completed. Please try again.", tone: "warn" },
-};
-
-export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionConfigured, initialLead, unlocked, youtubeNotice }: Props) {
+export function LeadYouTubeGate({ toolkitId, channelUrl, initialLead, unlocked }: Props) {
   const router = useRouter();
   const [lead, setLead] = useState<LeadState | null>(initialLead);
   const [editing, setEditing] = useState(!initialLead);
@@ -44,9 +36,9 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
   const [email, setEmail] = useState(initialLead?.email ?? "");
   const [phone, setPhone] = useState(initialLead?.phone ?? "");
   const [busy, setBusy] = useState(false);
-  const [rechecking, setRechecking] = useState(false);
+  const [clickedSubscribe, setClickedSubscribe] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [liveStatus, setLiveStatus] = useState<string | null>(null);
 
   const subscribeHref = (() => {
     try {
@@ -59,7 +51,6 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
   })();
 
   const isUnlocked = unlocked || Boolean(lead?.youtube_subscribed);
-  const notice = liveStatus ? NOTICE_TEXT[liveStatus] : youtubeNotice ? NOTICE_TEXT[youtubeNotice] : null;
 
   async function submitLead(e: React.FormEvent) {
     e.preventDefault();
@@ -76,37 +67,28 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     }
     setLead(result.data.lead);
     setEditing(false);
-    toast.success("Details saved! Now subscribe on YouTube and verify to unlock.");
+    toast.success("Details saved! Now subscribe on YouTube to unlock your free download.");
     router.refresh();
   }
 
-  async function recheckSubscription() {
-    setRechecking(true);
-    setLiveStatus(null);
-    const result = await apiRequest<{ status: string }>("/api/youtube/subscription?mode=lead");
-    setRechecking(false);
+  async function confirmSubscribed() {
+    setConfirming(true);
+    const result = await apiRequest<{ unlocked: boolean }>("/api/leads/confirm-subscribe", {
+      method: "POST",
+    });
+    setConfirming(false);
     if (!result.ok) {
       toast.error(result.message);
       return;
     }
-    if (result.data.status === "subscribed") {
-      setLead((prev) => (prev ? { ...prev, youtube_subscribed: true } : prev));
-      setLiveStatus("subscribed");
-      toast.success("YouTube subscription verified! Download unlocked.");
-      router.refresh();
-    } else if (result.data.status === "not_found") {
-      setLiveStatus("not_subscribed");
-    } else if (result.data.status === "reconnect" || result.data.status === "not_connected") {
-      setLead((prev) => (prev ? { ...prev, has_youtube_token: false } : prev));
-      setLiveStatus("failed");
-    } else {
-      setLiveStatus("unavailable");
-    }
+    setLead((prev) => (prev ? { ...prev, youtube_subscribed: true } : prev));
+    toast.success("Unlocked! You can download your toolkit now.");
+    router.refresh();
   }
 
   const steps = [
     { label: "Enter your name, email & phone", done: Boolean(lead) },
-    { label: "Subscribe to LifeVerage on YouTube & verify", done: isUnlocked },
+    { label: "Subscribe to LifeVerage on YouTube", done: isUnlocked },
   ];
 
   return (
@@ -114,10 +96,10 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
       <h2 className="flex items-center gap-2 text-xl">
         {isUnlocked ? (
           <>
-            <LockOpen aria-hidden className="size-5 text-success" /> Unlocked
+            <LockOpen aria-hidden className="size-5 text-success" /> Download Unlocked
           </>
         ) : (
-          "Unlock the toolkit"
+          "Get this free toolkit"
         )}
       </h2>
 
@@ -137,24 +119,15 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
         ))}
       </ol>
 
-      {notice && (
-        <p
-          role="status"
-          className={cn(
-            "mt-5 rounded-md border px-3 py-2.5 text-xs leading-relaxed",
-            notice.tone === "ok"
-              ? "border-success/40 bg-success/10 text-foreground"
-              : "border-destructive/40 bg-destructive/10 text-foreground",
-          )}
-        >
-          {notice.text}
-        </p>
-      )}
-
       {isUnlocked ? (
-        <Button asChild size="lg" className="mt-6 w-full">
-          <a href="#resources">Go to the download</a>
-        </Button>
+        <div className="mt-6 space-y-3">
+          <p className="rounded-md border border-success/40 bg-success/10 px-3 py-2.5 text-xs leading-relaxed text-foreground">
+            Thanks for subscribing to LifeVerage! Your toolkit files are ready to download below.
+          </p>
+          <Button asChild size="lg" className="w-full">
+            <a href="#resources">Go to Download</a>
+          </Button>
+        </div>
       ) : editing || !lead ? (
         <form onSubmit={submitLead} className="mt-6 space-y-4">
           <div className="space-y-1.5">
@@ -207,7 +180,7 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
           )}
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            Continue
+            Continue to Step 2
           </Button>
         </form>
       ) : (
@@ -222,40 +195,32 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
             <p className="truncate">{lead.email} · {lead.phone}</p>
           </div>
 
-          <Button asChild size="lg" variant="outline" className="w-full">
-            <a href={subscribeHref} target="_blank" rel="noopener noreferrer">
-              1. Subscribe on YouTube <ExternalLink className="size-4" />
+          <Button asChild size="lg" className="w-full bg-[#cc0000] text-white hover:bg-[#b30000]">
+            <a
+              href={subscribeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setClickedSubscribe(true)}
+            >
+              <Play className="size-4 fill-current" /> 1. Subscribe on YouTube <ExternalLink className="size-3.5" />
             </a>
           </Button>
 
-          {subscriptionConfigured ? (
-            lead.has_youtube_token ? (
-              <div className="space-y-2">
-                <Button size="lg" className="w-full" onClick={recheckSubscription} disabled={rechecking}>
-                  {rechecking ? <Loader2 className="animate-spin" /> : <RefreshCw className="size-4" />}
-                  2. Re-check Subscription
-                </Button>
-                <form action="/api/youtube/connect" method="post">
-                  <input type="hidden" name="return_to" value={returnTo} />
-                  <input type="hidden" name="mode" value="lead" />
-                  <Button type="submit" variant="ghost" size="sm" className="w-full text-xs text-muted-foreground">
-                    Switch YouTube / Google account
-                  </Button>
-                </form>
-              </div>
-            ) : (
-              <form action="/api/youtube/connect" method="post">
-                <input type="hidden" name="return_to" value={returnTo} />
-                <input type="hidden" name="mode" value="lead" />
-                <Button type="submit" size="lg" className="w-full">
-                  2. Verify YouTube Subscription
-                </Button>
-              </form>
-            )
-          ) : (
-            <p className="rounded-md border border-brass/40 px-3 py-2 text-xs text-muted-foreground">
-              YouTube verification is not configured on this server yet. Set <code>GOOGLE_OAUTH_CLIENT_ID</code>,{" "}
-              <code>GOOGLE_OAUTH_CLIENT_SECRET</code>, <code>YOUTUBE_CHANNEL_ID</code>, and <code>TOKEN_ENCRYPTION_KEY</code>.
+          <Button
+            type="button"
+            size="lg"
+            variant={clickedSubscribe ? "default" : "outline"}
+            className="w-full"
+            disabled={!clickedSubscribe || confirming}
+            onClick={confirmSubscribed}
+          >
+            {confirming ? <Loader2 className="animate-spin" /> : <Check className="size-4" />}
+            2. I&apos;ve Subscribed — Unlock Download
+          </Button>
+
+          {!clickedSubscribe && (
+            <p className="text-center text-xs text-muted-foreground">
+              Subscribe to the LifeVerage YouTube channel above first, then click Unlock Download.
             </p>
           )}
         </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getProfile } from "@/lib/auth";
+import { isGoogleConfigured } from "@/lib/env.server";
 import { Button } from "@/components/ui/button";
 import { Logo } from "./logo";
 import { MobileNav, NavLinks } from "./nav";
@@ -20,9 +21,13 @@ export async function Header() {
           <ThemeToggle />
           {profile ? (
             <UserMenu name={profile.full_name ?? profile.email} email={profile.email} avatar={profile.avatar_url} isAdmin={isAdmin} />
-          ) : (
+          ) : isGoogleConfigured ? (
             <Button asChild className="hidden md:inline-flex">
               <Link href="/sign-in">Sign In</Link>
+            </Button>
+          ) : (
+            <Button asChild className="hidden md:inline-flex">
+              <Link href="/toolkit/2027-money-reset">Free Toolkit</Link>
             </Button>
           )}
           <MobileNav signedIn={Boolean(profile)} isAdmin={isAdmin} />

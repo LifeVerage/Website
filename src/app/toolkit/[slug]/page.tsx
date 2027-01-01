@@ -12,7 +12,7 @@ import { ToolkitCover } from "@/components/toolkit/cover";
 import { Button } from "@/components/ui/button";
 import { getProfile } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
-import { isSubscriptionCheckConfigured } from "@/lib/env.server";
+import { isGoogleConfigured, isSubscriptionCheckConfigured } from "@/lib/env.server";
 import { readLead } from "@/lib/leads";
 import { getLearnerState, getToolkit, hasActiveQuiz } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,7 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
   if (!toolkit) notFound();
   if (profile && profile.account_status !== "active") redirect("/suspended");
 
-  const isLeadYouTube = toolkit.unlock_rule === "lead_youtube";
+  const isLeadYouTube = toolkit.unlock_rule === "lead_youtube" || !isGoogleConfigured;
   const learner = profile ? await getLearnerState(toolkit, profile.id) : null;
   const path = `/toolkit/${toolkit.slug}`;
   const signInHref = `/sign-in?next=${encodeURIComponent(path)}`;

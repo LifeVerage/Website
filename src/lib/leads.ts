@@ -115,7 +115,7 @@ export async function authorizeLeadDownload(leadId: string, resourceId: string):
     [resourceId],
   );
   if (!file) return { allowed: false, reason: "not_found" };
-  if (file.unlock_rule !== "lead_youtube" || !lead.youtube_subscribed) return { allowed: false, reason: "locked" };
+  if (!lead.youtube_subscribed) return { allowed: false, reason: "locked" };
   return { allowed: true, file_path: file.file_path, title: file.title, file_type: file.file_type };
 }
 

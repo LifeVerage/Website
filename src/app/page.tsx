@@ -14,13 +14,14 @@ export default async function HomePage() {
     <>
       <section className="wrap grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
         <div>
-          <h1 className="text-[2.6rem] leading-[1.08] font-bold sm:text-6xl">Take Control of Your Financial Future.</h1>
+          <p className="text-xs font-semibold tracking-wider text-brass uppercase">LifeVerage · With Marcus</p>
+          <h1 className="mt-3 text-[2.5rem] leading-[1.08] font-bold sm:text-6xl">Understand Money. Master Your Decisions. Build Your Wealth.</h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Access practical financial tools, calculators, and educational resources designed to help you make smarter money decisions.
+            30 years of financial perspective turned into clear YouTube lessons, free calculators, and practical Excel toolkits — no sign-in required.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-            <Button asChild size="lg"><Link href="/toolkits">Explore Free Toolkits</Link></Button>
-            <Link href="/calculators" className="link py-2 font-medium">Open the calculators</Link>
+            <Button asChild size="lg"><Link href="/toolkit/2027-money-reset">Get Free 2027 Money Reset Toolkit</Link></Button>
+            <Link href="/toolkits" className="link py-2 font-medium">Browse all toolkits</Link>
           </div>
         </div>
         <HeroSip />
