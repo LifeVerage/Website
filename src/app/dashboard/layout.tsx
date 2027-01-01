@@ -6,6 +6,8 @@ export const metadata: Metadata = { title: { default: "Dashboard", template: "%s
 
 const LINKS = [
   { href: "/dashboard", label: "Overview" },
+  { href: "/dashboard/planner", label: "Wealth Planner" },
+  { href: "/dashboard/calculations", label: "Saved Calcs" },
   { href: "/dashboard/toolkits", label: "My Toolkits" },
   { href: "/dashboard/downloads", label: "My Downloads" },
   { href: "/dashboard/learning", label: "My Learning" },

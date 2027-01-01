@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/", label: "Home" },
   { href: "/toolkits", label: "Toolkits" },
   { href: "/calculators", label: "Calculators" },
+  { href: "/ask-marcus", label: "Ask Marcus" },
   { href: "/about", label: "About" },
 ];
 

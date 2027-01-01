@@ -138,6 +138,29 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
         ) : <p className="mt-3 text-muted-foreground">Files for this toolkit are being prepared.</p>}
       </section>
 
+      <section className="mt-14 border-t pt-10" aria-labelledby="related-calcs-title">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 id="related-calcs-title" className="text-2xl">Related financial calculators</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Run quick scenarios alongside your workbook (USA &amp; Canada).</p>
+          </div>
+          <Link href="/calculators" className="link text-sm font-medium">View all 19 calculators</Link>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { href: "/calculators/emergency-fund", title: "Emergency Fund", desc: "Size your 3–12 month safety buffer." },
+            { href: "/calculators/credit-card-payoff", title: "Credit Card Payoff", desc: "Months & interest to zero balance." },
+            { href: "/calculators/401k", title: "401(k) Calculator (US)", desc: "Model employer match & growth." },
+            { href: "/calculators/tfsa", title: "TFSA Calculator (CA)", desc: "Model tax-free Canadian growth." },
+          ].map((c) => (
+            <Link key={c.href} href={c.href} className="rounded-lg border bg-card p-4 transition-colors hover:border-brass">
+              <p className="font-display text-sm font-semibold">{c.title}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{c.desc}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {!isLeadYouTube && profile && isSubscriptionCheckConfigured && (
         <section className="mt-14 max-w-3xl border-t pt-8" aria-labelledby="yt-title">
           <h2 id="yt-title" className="mb-3 text-xl">YouTube subscription (optional)</h2>

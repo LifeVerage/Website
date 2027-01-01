@@ -10,6 +10,8 @@ const LINKS = [
   { href: "/admin/videos", label: "Videos" },
   { href: "/admin/resources", label: "Resources" },
   { href: "/admin/leads", label: "Leads" },
+  { href: "/admin/newsletter", label: "Newsletter" },
+  { href: "/admin/ai", label: "Marcus AI" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/audit", label: "Audit log" },

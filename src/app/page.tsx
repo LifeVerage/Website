@@ -298,8 +298,8 @@ export default async function HomePage() {
               Explore personal finance terminology, compare US &amp; Canadian accounts, and understand how to apply LifeVerage workbooks to hypothetical scenarios.
             </p>
             <Button asChild variant="outline" className="mt-5">
-              <Link href="/about#marcus">
-                Meet Marcus <ArrowRight className="size-4" />
+              <Link href="/ask-marcus">
+                Ask Marcus AI <ArrowRight className="size-4" />
               </Link>
             </Button>
           </div>
