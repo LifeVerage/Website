@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Check, Circle, LockOpen } from "lucide-react";
+import { LeadYouTubeGate } from "@/components/toolkit/lead-youtube-gate";
 import { LearningPlayer } from "@/components/toolkit/learning-player";
 import { QuizPanel } from "@/components/toolkit/quiz-panel";
 import { ResourceRow } from "@/components/toolkit/resource-row";
@@ -10,7 +11,9 @@ import { ViewBeacon } from "@/components/toolkit/view-beacon";
 import { ToolkitCover } from "@/components/toolkit/cover";
 import { Button } from "@/components/ui/button";
 import { getProfile } from "@/lib/auth";
+import { publicEnv } from "@/lib/env";
 import { isSubscriptionCheckConfigured } from "@/lib/env.server";
+import { readLead } from "@/lib/leads";
 import { getLearnerState, getToolkit, hasActiveQuiz } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -39,15 +42,18 @@ const YOUTUBE_NOTICE: Record<string, string> = {
 
 export default async function ToolkitPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const [toolkit, profile] = await Promise.all([getToolkit(slug), getProfile()]);
+  const [toolkit, profile, lead] = await Promise.all([getToolkit(slug), getProfile(), readLead()]);
   if (!toolkit) notFound();
   if (profile && profile.account_status !== "active") redirect("/suspended");
 
+  const isLeadYouTube = toolkit.unlock_rule === "lead_youtube";
   const learner = profile ? await getLearnerState(toolkit, profile.id) : null;
   const path = `/toolkit/${toolkit.slug}`;
   const signInHref = `/sign-in?next=${encodeURIComponent(path)}`;
   const needsMilestone = toolkit.unlock_rule === "milestone";
-  const unlocked = learner?.unlocked ?? false;
+  const unlocked = isLeadYouTube
+    ? Boolean(lead?.youtube_subscribed || profile?.role === "admin" || learner?.unlocked)
+    : (learner?.unlocked ?? false);
   const quiz = needsMilestone ? (learner?.quiz ?? null) : null;
 
   const quizAhead = !profile && needsMilestone && (await hasActiveQuiz(toolkit.id));
@@ -87,22 +93,34 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
           ) : <ToolkitCover seed={toolkit.slug} className="rounded-lg border" />}
         </section>
 
-        <aside className="rounded-lg border bg-card p-6 shadow-card lg:sticky lg:top-24">
-          <h2 className="flex items-center gap-2 text-xl">
-            {unlocked ? <><LockOpen aria-hidden className="size-5 text-success" /> Unlocked</> : "Unlock the files"}
-          </h2>
-          <ol className="mt-5 space-y-3.5">
-            {steps.map((step) => (
-              <li key={step.label} className={cn("flex items-start gap-3", step.done && "text-muted-foreground")}>
-                {step.done ? <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-success" /> : <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-input" />}
-                <span>{step.label}<span className="sr-only">{step.done ? " (done)" : " (to do)"}</span></span>
-              </li>
-            ))}
-          </ol>
-          {!profile && <Button asChild size="lg" className="mt-6 w-full"><Link href={signInHref}>Sign in with Google</Link></Button>}
-          {unlocked && <Button asChild size="lg" className="mt-6 w-full"><a href="#resources">Go to the files</a></Button>}
-          {learner && !unlocked && steps.every((s) => s.done) && <p className="mt-5 text-sm text-muted-foreground">Access to this toolkit is not active on your account.</p>}
-        </aside>
+        {isLeadYouTube ? (
+          <LeadYouTubeGate
+            toolkitId={toolkit.id}
+            returnTo={path}
+            channelUrl={publicEnv.channelUrl ?? "https://www.youtube.com/@LifeVerage/"}
+            subscriptionConfigured={isSubscriptionCheckConfigured}
+            initialLead={lead}
+            unlocked={unlocked}
+            youtubeNotice={query.youtube}
+          />
+        ) : (
+          <aside className="rounded-lg border bg-card p-6 shadow-card lg:sticky lg:top-24">
+            <h2 className="flex items-center gap-2 text-xl">
+              {unlocked ? <><LockOpen aria-hidden className="size-5 text-success" /> Unlocked</> : "Unlock the files"}
+            </h2>
+            <ol className="mt-5 space-y-3.5">
+              {steps.map((step) => (
+                <li key={step.label} className={cn("flex items-start gap-3", step.done && "text-muted-foreground")}>
+                  {step.done ? <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-success" /> : <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-input" />}
+                  <span>{step.label}<span className="sr-only">{step.done ? " (done)" : " (to do)"}</span></span>
+                </li>
+              ))}
+            </ol>
+            {!profile && <Button asChild size="lg" className="mt-6 w-full"><Link href={signInHref}>Sign in with Google</Link></Button>}
+            {unlocked && <Button asChild size="lg" className="mt-6 w-full"><a href="#resources">Go to the files</a></Button>}
+            {learner && !unlocked && steps.every((s) => s.done) && <p className="mt-5 text-sm text-muted-foreground">Access to this toolkit is not active on your account.</p>}
+          </aside>
+        )}
       </div>
 
       {quiz && (
@@ -119,7 +137,7 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
         ) : <p className="mt-3 text-muted-foreground">Files for this toolkit are being prepared.</p>}
       </section>
 
-      {profile && isSubscriptionCheckConfigured && (
+      {!isLeadYouTube && profile && isSubscriptionCheckConfigured && (
         <section className="mt-14 max-w-3xl border-t pt-8" aria-labelledby="yt-title">
           <h2 id="yt-title" className="mb-3 text-xl">YouTube subscription (optional)</h2>
           <SubscriptionPanel returnTo={path} connectedNotice={query.youtube ? YOUTUBE_NOTICE[query.youtube] : undefined} />

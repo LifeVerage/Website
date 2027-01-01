@@ -327,10 +327,300 @@ const reviewGuide = () =>
     ["box", "Check nominees on bank accounts, insurance and investments"], ["box", "Review health and term insurance cover"], ["box", "Gather tax documents and proofs in one folder"], ["box", "Download your credit report and look for errors"], ["box", "Increase automatic savings if your income rose"], ["box", "Tell one trusted person where the important papers are"],
   ]);
 
+function moneyReset2027() {
+  const book = newBook();
+  const NAVY = "FF14243A";
+  const BLUE = "FF1F4E78";
+  const CALC_BG = "FFDCEAF7";
+  const ALT_BG = "FFF7F9FC";
+  const INPUT_BG = "FFFFF2CC";
+  const NUM_RED = "#,##0.00;[RED](#,##0.00);-";
+  const NUM = "#,##0.00";
+
+  const makeTab = (name: string, title: string, subtitle: string, cols: number[], mergeEndCol: string) => {
+    const ws = book.addWorksheet(name, { views: [{ state: "frozen", ySplit: 3, showGridLines: true }] });
+    ws.columns = cols.map((width) => ({ width }));
+    ws.mergeCells(`A1:${mergeEndCol}1`);
+    ws.getCell("A1").value = title;
+    ws.getCell("A1").font = { size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: NAVY } };
+    ws.getCell("A1").alignment = { vertical: "middle" };
+    ws.getRow(1).height = 28;
+    ws.mergeCells(`A2:${mergeEndCol}2`);
+    ws.getCell("A2").value = subtitle;
+    ws.getCell("A2").font = { italic: true, color: { argb: "FF4A5568" } };
+    return ws;
+  };
+  const tabHeader = (ws: ExcelJS.Worksheet, row: number, labels: string[]) => {
+    labels.forEach((label, i) => {
+      const c = ws.getCell(row, i + 1);
+      c.value = label;
+      c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLUE } };
+      c.alignment = { vertical: "middle", wrapText: true };
+    });
+    ws.getRow(row).height = 22;
+  };
+  const styleAlt = (ws: ExcelJS.Worksheet, row: number, cols: number[]) => {
+    for (const col of cols) ws.getCell(row, col).fill = { type: "pattern", pattern: "solid", fgColor: { argb: ALT_BG } };
+  };
+  const styleCalc = (cell: ExcelJS.Cell, formula: string, fmt = NUM) => {
+    cell.value = { formula } as ExcelJS.CellFormulaValue;
+    cell.numFmt = fmt;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CALC_BG } };
+  };
+
+  // 1. Start Here
+  const start = makeTab("Start Here", "LIFEVERAGE | 2027 MONEY RESET", "A practical workbook to use alongside the video: seven money moves to organise and direct your money.", [26, 92], "B");
+  tabHeader(start, 4, ["Workbook area", "What to do"]);
+  [
+    ["1. Money Wrapped", "Enter annual take-home income, annual expenses, savings and investments. Investigate any unexplained difference; do not automatically label it waste."],
+    ["2. Recurring Bills", "List subscriptions and recurring bills. Mark what you use, compare alternatives, and record only savings you have confirmed."],
+    ["3. Personal Inflation", "Enter current monthly costs and a scenario increase percentage. This estimates possible cost pressure; it is not an inflation forecast."],
+    ["4. Paycheck Compare", "Compare your final December pay stub with your first January pay stub. Check gross pay, withholding and deductions."],
+    ["5. Debt & Priorities", "List balances, interest rates and minimum payments. Use this as an organising aid, not personalised debt advice."],
+    ["6. Payday Automation", "Plan allocations for essentials, protection, future growth and lifestyle. Keep transfers affordable."],
+    ["7. Salary & Goals", "Prepare evidence for a compensation discussion and calculate the monthly contribution needed for a savings goal."],
+    ["Dashboard", "See key totals pulled from the other sheets. Complete the input sheets first."],
+  ].forEach(([area, desc], i) => {
+    const r = 5 + i;
+    start.getCell(r, 1).value = area;
+    start.getCell(r, 2).value = desc;
+    start.getCell(r, 2).alignment = { wrapText: true };
+    if (r % 2 === 0) styleAlt(start, r, [1, 2]);
+  });
+  start.getCell("A14").value = "Important";
+  start.getCell("A14").font = { bold: true };
+  start.getCell("B14").value = "Educational and organisational use only; not individual financial, tax, legal or investment advice. US and Canadian rules differ. Verify local rules and consult a qualified professional when needed.";
+  start.getCell("B14").alignment = { wrapText: true };
+  start.getCell("A16").value = "Currency";
+  start.getCell("A16").font = { bold: true };
+  start.getCell("B16").value = "Use one currency consistently within each sheet. Do not combine USD and CAD figures.";
+
+  // 2. Dashboard
+  const dash = makeTab("Dashboard", "LIFEVERAGE | MONEY RESET DASHBOARD", "Complete the input tabs to populate this overview. Use one currency consistently.", [36, 18, 64], "C");
+  tabHeader(dash, 4, ["Metric", "Result", "Interpretation"]);
+  [
+    ["Annual take-home income", "'Money Wrapped'!B5", "Your annual income after deductions."],
+    ["Annual expenses", "'Money Wrapped'!B6", "Your entered annual spending total."],
+    ["Savings / retirement contributions", "'Money Wrapped'!B7", "Your entered annual savings and investment contributions."],
+    ["Unallocated difference", "'Money Wrapped'!B9", "Investigate this amount; it may include irregular or uncategorised transactions."],
+    ["Potential annual recurring-bill savings", "'Recurring Bills'!B26", "Only confirmed savings should be treated as achieved."],
+    ["Scenario annual cost pressure", "'Personal Inflation'!E21", "What-if scenario based on chosen percentages."],
+    ["Total listed debt", "'Debt & Priorities'!B21", "Balances entered in the debt sheet."],
+    ["Monthly savings goal required", "'Salary & Goals'!B10", "Simple contribution target excluding returns."],
+  ].forEach(([metric, formula, interp], i) => {
+    const r = 5 + i;
+    dash.getCell(r, 1).value = metric;
+    styleCalc(dash.getCell(r, 2), formula, NUM_RED);
+    dash.getCell(r, 3).value = interp;
+    if (r % 2 === 0) styleAlt(dash, r, [1, 3]);
+  });
+  dash.getCell("A14").value = "Interpretation";
+  dash.getCell("A14").font = { bold: true };
+  dash.mergeCells("B14:C14");
+  dash.getCell("B14").value = "This is a summary, not a financial score. A positive unallocated difference is a prompt to investigate, not proof of overspending.";
+
+  // 3. Money Wrapped
+  const mw = makeTab("Money Wrapped", "MOVE 1 | YOUR MONEY WRAPPED", "Use one calendar year and one currency. Enter actual totals from statements; investigate the gap.", [36, 18, 64], "C");
+  tabHeader(mw, 4, ["Annual measure", "Amount", "Notes"]);
+  [
+    ["Take-home income", "Income after payroll deductions and tax."],
+    ["Everyday and essential spending", "Housing, utilities, food, transport, insurance and other regular costs."],
+    ["Savings and retirement contributions", "Money moved into savings, investments and retirement accounts."],
+    ["Debt principal repaid (optional)", "Optional. Avoid double-counting debt payments in expenses."],
+  ].forEach(([label, note], i) => {
+    const r = 5 + i;
+    mw.getCell(r, 1).value = label;
+    mw.getCell(r, 3).value = note;
+    if (r % 2 === 0) styleAlt(mw, r, [1, 3]);
+  });
+  mw.getCell("A9").value = "Unallocated difference";
+  styleCalc(mw.getCell("B9"), "B5-B6-B7-B8", NUM_RED);
+  mw.getCell("C9").value = "Income minus entered amounts. A positive amount needs investigation; it is not automatically waste.";
+  mw.getCell("A10").value = "Savings rate";
+  styleCalc(mw.getCell("B10"), "IFERROR(B7/B5,0)", "0.0%");
+  mw.getCell("C10").value = "Savings and retirement contributions divided by take-home income.";
+  styleAlt(mw, 10, [1, 3]);
+
+  // 4. Recurring Bills
+  const rb = makeTab("Recurring Bills", "MOVE 2 | RECURRING PAYMENTS AUDIT", "Record subscriptions and recurring bills. Enter monthly equivalents for easy comparison.", [26, 15, 10, 18, 16, 16, 36], "G");
+  tabHeader(rb, 4, ["Provider / service", "Monthly cost", "Keep?", "New monthly cost", "Monthly saving", "Annual saving", "Action / notes"]);
+  for (let r = 5; r <= 24; r++) {
+    styleCalc(rb.getCell(r, 5), `IF(C${r}="No",MAX(0,B${r}-D${r}),0)`, NUM);
+    styleCalc(rb.getCell(r, 6), `E${r}*12`, NUM);
+  }
+  rb.getCell("A26").value = "Potential annual savings";
+  rb.getCell("A26").font = { bold: true };
+  rb.getCell("B26").value = { formula: "SUM(F5:F24)" } as ExcelJS.CellFormulaValue;
+  rb.getCell("B26").numFmt = NUM;
+  rb.getCell("A28").value = "Note";
+  rb.getCell("A28").font = { bold: true };
+  rb.mergeCells("B28:G28");
+  rb.getCell("B28").value = "Only count a saving after cancellation, downgrade or negotiated price is confirmed. Compare equivalent coverage and contract terms.";
+
+  // 5. Personal Inflation
+  const pi = makeTab("Personal Inflation", "MOVE 3 | PERSONAL COST PRESSURE", "Enter monthly costs and a what-if increase. These are scenarios, not forecasts.", [26, 20, 20, 18, 18, 36], "F");
+  tabHeader(pi, 4, ["Expense category", "Current monthly cost", "Scenario increase %", "New monthly cost", "Extra annual cost", "Notes"]);
+  for (let r = 5; r <= 19; r++) {
+    styleCalc(pi.getCell(r, 4), `IF(B${r}="","",B${r}*(1+C${r}))`, NUM);
+    styleCalc(pi.getCell(r, 5), `IF(B${r}="","",B${r}*C${r}*12)`, NUM);
+  }
+  pi.getCell("A21").value = "Total scenario impact";
+  pi.getCell("A21").font = { bold: true };
+  pi.getCell("D21").value = { formula: "SUM(D5:D19)" } as ExcelJS.CellFormulaValue;
+  pi.getCell("D21").numFmt = NUM;
+  pi.getCell("E21").value = { formula: "SUM(E5:E19)" } as ExcelJS.CellFormulaValue;
+  pi.getCell("E21").numFmt = NUM;
+  pi.getCell("A23").value = "How to use";
+  pi.getCell("A23").font = { bold: true };
+  pi.mergeCells("B23:F23");
+  pi.getCell("B23").value = "Choose plausible personal scenarios (for example, a rent renewal quote). Do not apply a headline inflation rate blindly to every category.";
+
+  // 6. Paycheck Compare
+  const pc = makeTab("Paycheck Compare", "MOVE 4 | DECEMBER VS JANUARY PAYCHECK", "Compare pay stubs line by line. Enter amounts as shown on each statement.", [26, 18, 18, 22, 54], "E");
+  tabHeader(pc, 4, ["Pay-stub item", "December amount", "January amount", "Difference (Jan - Dec)", "What to check"]);
+  [
+    ["Gross pay", "Salary, hours, overtime, bonus or unpaid leave."],
+    ["Income tax withholding", "Withholding settings and current tax tables."],
+    ["Social Security / CPP", "Applicable annual wage/contribution limits and year-to-date totals."],
+    ["Medicare / EI", "Applicable payroll deductions and annual maximums."],
+    ["Retirement / pension", "Contribution percentage, employer match and plan changes."],
+    ["Benefits / insurance", "Premium changes or enrolment changes."],
+    ["Other deductions", "Explain any new or changed deduction."],
+    ["Net pay / deposit", "Compare the final amount deposited."],
+  ].forEach(([item, check], i) => {
+    const r = 5 + i;
+    pc.getCell(r, 1).value = item;
+    styleCalc(pc.getCell(r, 4), `IF(OR(B${r}="",C${r}=""),"",C${r}-B${r})`, NUM_RED);
+    pc.getCell(r, 5).value = check;
+    if (r % 2 === 0) styleAlt(pc, r, [1, 5]);
+  });
+  pc.getCell("A14").value = "Reminder";
+  pc.getCell("A14").font = { bold: true };
+  pc.mergeCells("B14:E14");
+  pc.getCell("B14").value = "A change in net pay is not automatically a pay cut. Check gross pay, withholding, year-to-date limits and benefits; ask payroll if anything is unclear.";
+
+  // 7. Debt & Priorities
+  const dp = makeTab("Debt & Priorities", "MOVE 5 | DEBT & FINANCIAL PRIORITIES", "List balances, rates and minimums. Use this to prepare a plan that fits your circumstances.", [26, 16, 10, 18, 20, 22, 32], "G");
+  tabHeader(dp, 4, ["Debt / lender label", "Current balance", "APR %", "Minimum payment", "Extra payment planned", "Total planned payment", "Notes / due date"]);
+  for (let r = 5; r <= 19; r++) styleCalc(dp.getCell(r, 6), `IF(B${r}="","",D${r}+E${r})`, NUM);
+  dp.getCell("A21").value = "Total listed debt";
+  dp.getCell("A21").font = { bold: true };
+  dp.getCell("B21").value = { formula: "SUM(B5:B19)" } as ExcelJS.CellFormulaValue;
+  dp.getCell("B21").numFmt = NUM;
+  dp.getCell("A22").value = "Total planned monthly payments";
+  dp.getCell("A22").font = { bold: true };
+  dp.getCell("B22").value = { formula: "SUM(F5:F19)" } as ExcelJS.CellFormulaValue;
+  dp.getCell("B22").numFmt = NUM;
+  dp.getCell("A24").value = "Priority checklist";
+  dp.getCell("A24").font = { bold: true };
+  [
+    "Keep essential bills current and make required minimum debt payments.",
+    "Build an initial cash buffer appropriate to your situation.",
+    "Review high-interest debt and compare its cost with safe cash savings returns.",
+    "Work towards a fuller emergency fund (often 3–6 months of essential expenses).",
+    "Review workplace retirement matching and account eligibility before investing.",
+  ].forEach((item, i) => {
+    const r = 25 + i;
+    dp.getCell(r, 1).value = "☐";
+    dp.mergeCells(`B${r}:G${r}`);
+    dp.getCell(r, 2).value = item;
+  });
+  dp.getCell("A31").value = "Caution";
+  dp.getCell("A31").font = { bold: true };
+  dp.mergeCells("B31:G31");
+  dp.getCell("B31").value = "The order can vary with arrears, employer matches, loan terms, tax rules and personal risk. This sheet does not choose a strategy for you.";
+
+  // 8. Payday Automation
+  const pa = makeTab("Payday Automation", "MOVE 6 | GIVE EVERY PAYDAY A JOB", "Biweekly example assumes 26 pay periods per year. Change formulas if your pay schedule differs.", [24, 18, 18, 18, 54], "E");
+  tabHeader(pa, 4, ["Allocation bucket", "Planned per payday", "Monthly equivalent", "Annual equivalent", "Examples / notes"]);
+  [
+    ["Essentials", "Housing, utilities, groceries, transport and insurance."],
+    ["Financial protection", "Emergency savings and debt repayment."],
+    ["Future growth", "Retirement and long-term investing; consider eligibility and risk."],
+    ["Lifestyle", "Discretionary spending and enjoyment."],
+  ].forEach(([bucket, ex], i) => {
+    const r = 5 + i;
+    pa.getCell(r, 1).value = bucket;
+    styleCalc(pa.getCell(r, 3), `B${r}*26/12`, NUM);
+    styleCalc(pa.getCell(r, 4), `B${r}*26`, NUM);
+    pa.getCell(r, 5).value = ex;
+    if (r % 2 === 0) styleAlt(pa, r, [1, 5]);
+  });
+  pa.getCell("A10").value = "Total planned per payday";
+  pa.getCell("A10").font = { bold: true };
+  pa.getCell("B10").value = { formula: "SUM(B5:B8)" } as ExcelJS.CellFormulaValue;
+  pa.getCell("B10").numFmt = NUM;
+  pa.getCell("A11").value = "Monthly equivalent total";
+  pa.getCell("A11").font = { bold: true };
+  pa.getCell("C11").value = { formula: "SUM(C5:C8)" } as ExcelJS.CellFormulaValue;
+  pa.getCell("C11").numFmt = NUM;
+  pa.getCell("D11").value = { formula: "SUM(D5:D8)" } as ExcelJS.CellFormulaValue;
+  pa.getCell("D11").numFmt = NUM;
+  pa.getCell("A13").value = "Pay frequency";
+  pa.getCell("A13").font = { bold: true };
+  pa.mergeCells("B13:E13");
+  pa.getCell("B13").value = "Biweekly = 26; weekly = 52; twice monthly = 24; monthly = 12. Update formulas for your actual schedule.";
+
+  // 9. Salary & Goals
+  const sg = makeTab("Salary & Goals", "MOVE 7 | EARNING POWER & FIVE-YEAR GOAL", "Prepare evidence for a compensation discussion and turn a goal into a monthly amount.", [38, 18, 56], "C");
+  tabHeader(sg, 4, ["Input / result", "Value", "Notes"]);
+  sg.getCell("A5").value = "Current annual gross salary";
+  sg.getCell("C5").value = "Enter current gross salary.";
+  sg.getCell("A6").value = "Target increase %";
+  sg.getCell("B6").value = 0.03;
+  sg.getCell("B6").numFmt = "0.0%";
+  sg.getCell("B6").fill = { type: "pattern", pattern: "solid", fgColor: { argb: INPUT_BG } };
+  sg.getCell("C6").value = "Scenario only; not a forecast or promise.";
+  styleAlt(sg, 6, [1, 3]);
+  sg.getCell("A7").value = "Potential annual gross increase";
+  styleCalc(sg.getCell("B7"), "B5*B6", NUM);
+  sg.getCell("C7").value = "Before tax; only if approved.";
+  sg.getCell("A8").value = "Savings goal amount";
+  sg.getCell("B8").value = 24000;
+  sg.getCell("B8").numFmt = NUM;
+  sg.getCell("B8").fill = { type: "pattern", pattern: "solid", fgColor: { argb: INPUT_BG } };
+  sg.getCell("C8").value = "Enter your goal amount.";
+  styleAlt(sg, 8, [1, 3]);
+  sg.getCell("A9").value = "Months to reach goal";
+  sg.getCell("B9").value = 60;
+  sg.getCell("B9").fill = { type: "pattern", pattern: "solid", fgColor: { argb: INPUT_BG } };
+  sg.getCell("C9").value = "Enter your target timeline in months.";
+  sg.getCell("A10").value = "Required monthly contribution";
+  styleCalc(sg.getCell("B10"), "IFERROR(B8/B9,0)", NUM);
+  sg.getCell("C10").value = "Ignores interest, fees and investment returns.";
+  styleAlt(sg, 10, [1, 3]);
+  sg.getCell("A11").value = "Actual planned monthly contribution";
+  sg.getCell("C11").value = "Enter the amount you can realistically set aside.";
+  sg.getCell("A12").value = "Estimated months at planned contribution";
+  styleCalc(sg.getCell("B12"), "IFERROR(B8/B11,0)", "0.0");
+  sg.getCell("C12").value = "Simple estimate; assumes no interest and consistent contributions.";
+  styleAlt(sg, 12, [1, 3]);
+  sg.getCell("A14").value = "Evidence for your raise discussion";
+  sg.getCell("A14").font = { bold: true };
+  tabHeader(sg, 15, ["Evidence item", "Your notes", "Make it measurable"]);
+  [
+    ["Responsibilities added", "What changed in your role?"],
+    ["Improvements delivered", "What process, quality or service improved?"],
+    ["Results / impact", "Use defensible figures where possible."],
+    ["Market comparison", "Compare similar roles, location and experience."],
+    ["Request / next step", "What compensation or development discussion are you requesting?"],
+  ].forEach(([item, prompt], i) => {
+    const r = 16 + i;
+    sg.getCell(r, 1).value = item;
+    sg.getCell(r, 3).value = prompt;
+    if (r % 2 === 0) styleAlt(sg, r, [1, 3]);
+  });
+
+  return book;
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const excel = async (book: ExcelJS.Workbook) => Buffer.from(await book.xlsx.writeBuffer());
   const files: Record<string, Buffer> = {
+    "2027-money-reset.xlsx": await excel(moneyReset2027()),
     "monthly-budget-planner.xlsx": await excel(budget()),
     "daily-expense-log.csv": Buffer.from("\uFEFF" + CSV),
     "emergency-fund-guide.pdf": await emergencyGuide(),

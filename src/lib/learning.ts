@@ -23,6 +23,7 @@ async function evaluateAccess(on: Db, userId: string, toolkitId: string): Promis
   const toolkit = await on.one<{ unlock_rule: string; video_id: string | null }>("select unlock_rule, video_id from toolkits where id = ? and is_published", [toolkitId]);
   if (!toolkit) return false;
 
+  if (toolkit.unlock_rule === "lead_youtube") return false;
   let reason = "signed_in";
   if (toolkit.unlock_rule !== "signed_in") {
     if (!(await hasMilestone(on, userId, toolkit.video_id))) return false;

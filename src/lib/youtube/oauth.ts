@@ -33,10 +33,16 @@ async function tokenRequest(body: Record<string, string>) {
   });
 }
 
-export async function exchangeCode(code: string, verifier: string): Promise<string | null> {
+export async function exchangeCodeTokens(code: string, verifier: string): Promise<{ accessToken: string | null; refreshToken: string | null } | null> {
   const response = await tokenRequest({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirectUri() });
   if (!response.ok) return null;
-  return (await response.json()).refresh_token ?? null;
+  const data = (await response.json()) as { access_token?: string; refresh_token?: string };
+  return { accessToken: data.access_token ?? null, refreshToken: data.refresh_token ?? null };
+}
+
+export async function exchangeCode(code: string, verifier: string): Promise<string | null> {
+  const tokens = await exchangeCodeTokens(code, verifier);
+  return tokens?.refreshToken ?? null;
 }
 
 /** "revoked" means the person removed access at Google, or the token expired. */

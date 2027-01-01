@@ -46,7 +46,11 @@ export function ToolkitForm({ toolkit, videos }: { toolkit?: AdminToolkit; video
         label="How the files unlock"
         value={form.unlock_rule}
         onValue={(unlock_rule) => set({ unlock_rule })}
-        options={[{ value: "signed_in", label: "As soon as the visitor signs in" }, { value: "milestone", label: "After watching 50% of the video (and passing the quiz, if on)" }]}
+        options={[
+          { value: "signed_in", label: "As soon as the visitor signs in" },
+          { value: "lead_youtube", label: "After submitting Name, Email, Phone + verified YouTube subscription" },
+          { value: "milestone", label: "After watching 50% of the video (and passing the quiz, if on)" },
+        ]}
         hint={form.unlock_rule === "milestone" ? <>YouTube&apos;s rules forbid rewarding people for watching a video, and this option may count as that. Please read the <a className="link" href="https://developers.google.com/youtube/terms/developer-policies-guide" target="_blank" rel="noopener noreferrer">developer policy guide</a> before publishing. Unlocking by sign-in avoids the question.</> : "Progress is still tracked and shown, but it is not needed for the files."}
       />
       <SwitchField label="Published" hint="Drafts can only be opened by admins." checked={form.is_published} onChecked={(is_published) => set({ is_published })} />

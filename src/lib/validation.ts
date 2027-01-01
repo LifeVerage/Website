@@ -47,13 +47,22 @@ export const toolkitSchema = z
     slug: text(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "use lowercase letters, numbers and single hyphens"),
     description: text(5000).default(""),
     video_id: z.uuid().nullable(),
-    unlock_rule: z.enum(["milestone", "signed_in"]).default("signed_in"),
+    unlock_rule: z.enum(["milestone", "signed_in", "lead_youtube"]).default("signed_in"),
     is_published: z.boolean().default(false),
   })
-  .refine((t) => !t.is_published || t.video_id || t.unlock_rule === "signed_in", {
-    message: "choose a video before publishing, or unlock by sign-in only",
+  .refine((t) => !t.is_published || t.video_id || t.unlock_rule !== "milestone", {
+    message: "choose a video before publishing, or choose another unlock rule",
     path: ["video_id"],
   });
+
+export const leadSchema = z.object({
+  full_name: text(120).min(2, "please enter your name"),
+  email: z.string().trim().toLowerCase().email("please enter a valid email address").max(320),
+  phone: text(30)
+    .min(7, "please enter a valid phone number")
+    .regex(/^[0-9+\-\s().]{7,30}$/, "please enter a valid phone number"),
+  toolkit_id: z.uuid().optional(),
+});
 
 export const resourceSchema = z.object({
   toolkit_id: z.uuid(),

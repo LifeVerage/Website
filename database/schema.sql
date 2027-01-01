@@ -47,7 +47,7 @@ create table toolkits (
   slug varchar(80) character set ascii collate ascii_bin not null unique,
   description text not null,
   video_id char(36) character set ascii collate ascii_bin null unique,
-  unlock_rule varchar(20) not null default 'signed_in' check (unlock_rule in ('milestone', 'signed_in')),
+  unlock_rule varchar(20) not null default 'signed_in' check (unlock_rule in ('milestone', 'signed_in', 'lead_youtube')),
   is_published boolean not null default false,
   created_at datetime(3) not null default current_timestamp(3),
   updated_at datetime(3) not null default current_timestamp(3) on update current_timestamp(3),
@@ -186,4 +186,23 @@ create table rate_limits (
   window_start datetime(3) not null,
   hits int not null,
   key rate_limits_window_idx (window_start)
+) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;
+
+-- Visitors who submit Name, Email and Phone to unlock a toolkit after verifying YouTube subscription.
+create table toolkit_leads (
+  id char(36) character set ascii collate ascii_bin not null primary key,
+  session_token_hash char(64) character set ascii collate ascii_bin not null unique,
+  toolkit_id char(36) character set ascii collate ascii_bin null,
+  full_name varchar(120) not null check (full_name <> ''),
+  email varchar(320) not null check (email <> ''),
+  phone varchar(30) not null check (phone <> ''),
+  youtube_subscribed boolean not null default false,
+  youtube_verified_at datetime(3) null,
+  encrypted_refresh_token text null,
+  last_download_at datetime(3) null,
+  created_at datetime(3) not null default current_timestamp(3),
+  updated_at datetime(3) not null default current_timestamp(3) on update current_timestamp(3),
+  key toolkit_leads_email_idx (email(191)),
+  key toolkit_leads_created_idx (created_at),
+  constraint toolkit_leads_toolkit_fk foreign key (toolkit_id) references toolkits (id) on delete set null
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;
