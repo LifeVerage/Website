@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { compound, emi, inflation, netWorth, savingsGoal, sip } from "@/lib/calculators";
+import {
+  compound,
+  creditCardPayoff,
+  effectiveTaxEstimate,
+  emergencyFund,
+  emi,
+  inflation,
+  mortgageAffordability,
+  mortgagePayoff,
+  netWorth,
+  retirementAccount,
+  retirementIncome,
+  savingsGoal,
+  sip,
+} from "@/lib/calculators";
 import { formatINR, formatINRShort, formatMonths } from "@/lib/format";
 
 /** Independent month-by-month simulations check the closed-form formulas. */
@@ -54,5 +68,40 @@ describe("calculators", () => {
     expect(formatINR(-0.2)).toBe("₹0");
     expect([1500, 250000, 32000000].map(formatINRShort)).toEqual(["₹1.5 K", "₹2.5 L", "₹3.2 Cr"]);
     expect([formatMonths(0), formatMonths(13), formatMonths(24)]).toEqual(["0 months", "1 year 1 month", "2 years"]);
+  });
+  it("Phase 4: retirementAccount calculates employer match and compounding", () => {
+    const r = retirementAccount({ currentBalance: 10000, annualContribution: 6000, employerMatchAnnual: 2400, annualRate: 0, years: 10 });
+    expect(r.selfContributed).toBeCloseTo(70000, 0);
+    expect(r.employerMatchTotal).toBeCloseTo(24000, 0);
+    expect(r.futureValue).toBeCloseTo(94000, 0);
+    const grown = retirementAccount({ currentBalance: 10000, annualContribution: 6000, annualRate: 8, years: 20 });
+    expect(grown.futureValue).toBeGreaterThan(grown.totalContributed);
+  });
+  it("Phase 4: mortgage, credit card, emergency fund, retirement income & tax formulas", () => {
+    const aff = mortgageAffordability({ annualIncome: 120000, monthlyDebts: 500, downPayment: 60000, annualRate: 6, years: 30 });
+    expect(aff.maxMonthlyPayment).toBeCloseTo(2800, 0);
+    expect(aff.maxHomePrice).toBeGreaterThan(aff.downPayment);
+
+    const mp = mortgagePayoff(300000, 6, 2000, 400);
+    expect(mp.monthsSaved!).toBeGreaterThan(50);
+    expect(mp.interestSaved!).toBeGreaterThan(50000);
+
+    const cc = creditCardPayoff(5000, 20, 250);
+    expect(cc.months).toBe(25);
+    expect(creditCardPayoff(5000, 24, 50).months).toBeNull();
+
+    const ef = emergencyFund(4000, 6, 8000, 800);
+    expect(ef.target).toBe(24000);
+    expect(ef.gap).toBe(16000);
+    expect(ef.monthsToGoal).toBe(20);
+
+    const ri = retirementIncome({ portfolio: 1000000, withdrawalRatePct: 4, annualReturnPct: 5, years: 30, otherMonthlyIncome: 2000 });
+    expect(ri.totalMonthlyIncome).toBeCloseTo(5333.33, 1);
+    expect(ri.depletedYear).toBeNull();
+
+    const tax = effectiveTaxEstimate(100000, 15000, 15, 5);
+    expect(tax.taxableIncome).toBe(85000);
+    expect(tax.totalTax).toBeCloseTo(17000, 2);
+    expect(tax.netAnnual).toBeCloseTo(83000, 2);
   });
 });
