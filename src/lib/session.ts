@@ -19,14 +19,26 @@ export async function readSessionUserId(): Promise<string | null> {
   return session?.user_id ?? null;
 }
 
-/** Finds the person by Google's permanent account number, or creates them. New accounts are always normal users. */
+const DEFAULT_ADMIN_EMAILS = new Set(["lifeverage@gmail.com", "rudrawebx@gmail.com"]);
+
+/** Finds the person by Google's permanent account number, or creates them. Designated owner emails are granted admin automatically. */
 export async function saveGoogleUser(who: GoogleIdentity): Promise<string> {
+  const email = who.email.trim().toLowerCase();
+  const isOwnerAdmin = DEFAULT_ADMIN_EMAILS.has(email);
   return transaction(async (tx) => {
-    await tx.run(
-      `insert into profiles (id, google_sub, email, full_name, avatar_url, last_sign_in_at) values (?, ?, ?, ?, ?, now(3))
-       on duplicate key update email = ?, avatar_url = ?, last_sign_in_at = now(3)`,
-      [crypto.randomUUID(), who.sub, who.email, who.name, who.picture, who.email, who.picture],
-    );
+    if (isOwnerAdmin) {
+      await tx.run(
+        `insert into profiles (id, google_sub, email, full_name, avatar_url, role, last_sign_in_at) values (?, ?, ?, ?, ?, 'admin', now(3))
+         on duplicate key update email = ?, avatar_url = ?, role = 'admin', last_sign_in_at = now(3)`,
+        [crypto.randomUUID(), who.sub, email, who.name, who.picture, email, who.picture],
+      );
+    } else {
+      await tx.run(
+        `insert into profiles (id, google_sub, email, full_name, avatar_url, last_sign_in_at) values (?, ?, ?, ?, ?, now(3))
+         on duplicate key update email = ?, avatar_url = ?, last_sign_in_at = now(3)`,
+        [crypto.randomUUID(), who.sub, email, who.name, who.picture, email, who.picture],
+      );
+    }
     return (await tx.one<{ id: string }>("select id from profiles where google_sub = ?", [who.sub]))!.id;
   });
 }
