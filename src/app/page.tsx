@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { HeroSip } from "@/components/calculators/hero-sip";
@@ -72,6 +73,36 @@ export default async function HomePage() {
             <Reason term="See it with your numbers">Workbooks have open formulas and calculators show their working, so you can check how a result was reached.</Reason>
             <Reason term="Keep it organised">Your unlocked files, downloads and video progress stay in one dashboard, ready for your monthly review.</Reason>
           </dl>
+        </div>
+      </section>
+
+      <section className="border-t py-16 sm:py-20">
+        <div className="wrap grid items-center gap-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-14">
+          <div className="overflow-hidden rounded-lg border bg-surface shadow-card">
+            <Image
+              src="/images/marcus.jpg"
+              alt="Marcus, the AI-created guiding personality of LifeVerage"
+              width={604}
+              height={338}
+              className="h-auto w-full object-cover"
+            />
+          </div>
+          <div>
+            <p className="text-xs font-semibold tracking-wider text-brass uppercase">The Voice of LifeVerage</p>
+            <h2 className="mt-2 text-3xl sm:text-4xl">About Marcus</h2>
+            <p className="mt-4 leading-relaxed text-muted-foreground">
+              Marcus is the signature voice, financial mind, and guiding personality of LifeVerage. Calm, articulate, and deeply analytical, he transforms complex financial concepts into clear, practical lessons — teaching the principles, decisions, and habits that build lasting financial independence.
+            </p>
+            <p className="mt-3 font-display text-lg font-semibold text-foreground">
+              Understand money. Master your decisions. Build your wealth.
+            </p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              Marcus is an AI-created fictional persona representing LifeVerage&apos;s 30-year knowledge perspective, not a real financial professional claiming personal employment experience.
+            </p>
+            <Link href="/about#marcus" className="link mt-5 inline-flex items-center gap-1.5 text-sm font-medium">
+              Read more about Marcus <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </div>
         </div>
       </section>
     </>
