@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { getProfile } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { isGoogleConfigured, isSubscriptionCheckConfigured } from "@/lib/env.server";
-import { readLead } from "@/lib/leads";
+import { findClaimedOtherToolkit, readLead } from "@/lib/leads";
 import { getLearnerState, getToolkit, hasActiveQuiz } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -46,14 +46,26 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
   if (!toolkit) notFound();
   if (profile && profile.account_status !== "active") redirect("/suspended");
 
+  const isAdmin = profile?.role === "admin";
+  const claimedOtherToolkit = isAdmin
+    ? null
+    : await findClaimedOtherToolkit({
+        currentToolkitId: toolkit.id,
+        lead,
+        userId: profile?.id ?? null,
+        email: profile?.email ?? null,
+      });
+
   const isLeadYouTube = toolkit.unlock_rule === "lead_youtube" || !isGoogleConfigured;
   const learner = profile ? await getLearnerState(toolkit, profile.id) : null;
   const path = `/toolkit/${toolkit.slug}`;
   const signInHref = `/sign-in?next=${encodeURIComponent(path)}`;
   const needsMilestone = toolkit.unlock_rule === "milestone";
-  const unlocked = isLeadYouTube
-    ? Boolean(lead?.youtube_subscribed || profile?.role === "admin" || learner?.unlocked)
-    : (learner?.unlocked ?? false);
+  const unlocked = claimedOtherToolkit
+    ? false
+    : isLeadYouTube
+      ? Boolean(lead?.youtube_subscribed || isAdmin || learner?.unlocked)
+      : (learner?.unlocked ?? false);
   const quiz = needsMilestone ? (learner?.quiz ?? null) : null;
 
   const quizAhead = !profile && needsMilestone && (await hasActiveQuiz(toolkit.id));
@@ -102,6 +114,7 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
             subscriptionConfigured={isSubscriptionCheckConfigured}
             initialLead={lead}
             unlocked={unlocked}
+            claimedOtherToolkit={claimedOtherToolkit}
             youtubeNotice={query.youtube}
           />
         ) : (
@@ -134,7 +147,7 @@ export default async function ToolkitPage({ params, searchParams }: Props) {
       <section id="resources" className="mt-14 scroll-mt-24">
         <h2 className="text-2xl">In this toolkit</h2>
         {toolkit.resources.length ? (
-          <ul className="mt-4 border-t">{toolkit.resources.map((r) => <ResourceRow key={r.id} resource={r} unlocked={unlocked} />)}</ul>
+          <ul className="mt-4 border-t">{toolkit.resources.map((r) => <ResourceRow key={r.id} resource={r} unlocked={unlocked} limitReached={Boolean(claimedOtherToolkit)} />)}</ul>
         ) : <p className="mt-3 text-muted-foreground">Files for this toolkit are being prepared.</p>}
       </section>
 

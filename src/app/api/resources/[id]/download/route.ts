@@ -16,6 +16,7 @@ export const GET = route<IdContext>(async (request, context) => {
 
   let subjectId: string | null = null;
   let filePath: string | null = null;
+  let downloadedToolkitId: string | undefined;
   let isLeadDownload = false;
 
   if (profile) {
@@ -24,7 +25,11 @@ export const GET = route<IdContext>(async (request, context) => {
     if (decision.allowed) {
       subjectId = profile.id;
       filePath = decision.file_path;
+      downloadedToolkitId = decision.toolkit_id;
     } else if (!lead) {
+      if (decision.reason === "limit_reached") {
+        throw new ApiError(403, "limit_reached", "You have already downloaded your one free toolkit. Each member can download one free toolkit.");
+      }
       if (decision.reason === "locked") throw new ApiError(403, "locked", "Unlock this toolkit before downloading its files.");
       throw new ApiError(404, "not_found", "This file does not exist.");
     }
@@ -34,6 +39,9 @@ export const GET = route<IdContext>(async (request, context) => {
     await rateLimit(`download:lead:${lead.id}`, 30, 60);
     const decision = await authorizeLeadDownload(lead.id, id);
     if (!decision.allowed) {
+      if (decision.reason === "limit_reached") {
+        throw new ApiError(403, "limit_reached", "You have already downloaded your one free toolkit. Each member can download one free toolkit.");
+      }
       if (decision.reason === "locked") {
         throw new ApiError(403, "locked", "Subscribe to the LifeVerage YouTube channel and verify your subscription to unlock this download.");
       }
@@ -41,6 +49,7 @@ export const GET = route<IdContext>(async (request, context) => {
     }
     subjectId = `lead:${lead.id}`;
     filePath = decision.file_path;
+    downloadedToolkitId = decision.toolkit_id;
     isLeadDownload = true;
   }
 
@@ -51,7 +60,7 @@ export const GET = route<IdContext>(async (request, context) => {
   }
 
   if (isLeadDownload && lead) {
-    await logLeadDownload(lead.id).catch((error) => console.error("[download] lead log failed", error));
+    await logLeadDownload(lead.id, downloadedToolkitId).catch((error) => console.error("[download] lead log failed", error));
   } else if (profile) {
     await logDownload(profile.id, id).catch((error) => console.error("[download] log failed", error));
   }

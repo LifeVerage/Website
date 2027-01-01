@@ -39,7 +39,7 @@ export function DownloadButton({ id, title, size = "default", variant = "default
   );
 }
 
-export function ResourceRow({ resource: r, unlocked, toolkit }: { resource: Resource; unlocked: boolean; toolkit?: { title: string; slug: string } }) {
+export function ResourceRow({ resource: r, unlocked, limitReached = false, toolkit }: { resource: Resource; unlocked: boolean; limitReached?: boolean; toolkit?: { title: string; slug: string } }) {
   const facts = `${FILE_LABEL[r.file_type]}, ${formatBytes(r.file_size)}`;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-4 border-b py-5 sm:flex-nowrap">
@@ -80,11 +80,19 @@ export function ResourceRow({ resource: r, unlocked, toolkit }: { resource: Reso
               ))}
             </dl>
             <div className="flex justify-end">
-              {unlocked ? <DownloadButton id={r.id} title={r.title} /> : <LockedNote slug={toolkit?.slug} />}
+              {limitReached ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Lock aria-hidden className="size-4" /> One free toolkit per member
+                </p>
+              ) : unlocked ? (
+                <DownloadButton id={r.id} title={r.title} />
+              ) : (
+                <LockedNote slug={toolkit?.slug} />
+              )}
             </div>
           </DialogContent>
         </Dialog>
-        {unlocked ? <DownloadButton id={r.id} title={r.title} /> : (
+        {limitReached ? null : unlocked ? <DownloadButton id={r.id} title={r.title} /> : (
           <Button asChild={Boolean(toolkit)} variant="ghost" disabled={!toolkit} className="text-muted-foreground">
             {toolkit ? <Link href={`/toolkit/${toolkit.slug}`} aria-label={`Unlock ${r.title}`}><Lock /> Unlock</Link> : <span><Lock className="inline" /> Locked</span>}
           </Button>

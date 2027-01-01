@@ -49,11 +49,11 @@ export async function checkToolkitAccess(userId: string, toolkitId: string) {
 }
 
 export type DownloadDecision =
-  | { allowed: true; file_path: string; title: string; file_type: string }
-  | { allowed: false; reason: "suspended" | "not_found" | "locked" };
+  | { allowed: true; toolkit_id: string; file_path: string; title: string; file_type: string }
+  | { allowed: false; reason: "suspended" | "not_found" | "locked" | "limit_reached" };
 
 export async function authorizeDownload(userId: string, resourceId: string): Promise<DownloadDecision> {
-  const user = await db.one<{ role: string; account_status: string }>("select role, account_status from profiles where id = ?", [userId]);
+  const user = await db.one<{ role: string; account_status: string; email: string }>("select role, account_status, email from profiles where id = ?", [userId]);
   if (user?.account_status !== "active") return { allowed: false, reason: "suspended" };
   const isAdmin = user.role === "admin";
   const file = await db.one<{ toolkit_id: string; file_path: string; title: string; file_type: string }>(
@@ -61,8 +61,22 @@ export async function authorizeDownload(userId: string, resourceId: string): Pro
     [resourceId, isAdmin],
   );
   if (!file) return { allowed: false, reason: "not_found" };
-  if (!isAdmin && !(await evaluateAccess(db, userId, file.toolkit_id))) return { allowed: false, reason: "locked" };
-  return { allowed: true, file_path: file.file_path, title: file.title, file_type: file.file_type };
+  if (!isAdmin) {
+    const otherDownload = await db.one<{ toolkit_id: string }>(
+      "select r.toolkit_id from download_logs d join resources r on r.id = d.resource_id where d.user_id = ? and r.toolkit_id <> ? limit 1",
+      [userId, file.toolkit_id],
+    );
+    if (otherDownload) return { allowed: false, reason: "limit_reached" };
+    const leadClaim = await db
+      .one<{ claimed_id: string }>(
+        "select coalesce(downloaded_toolkit_id, toolkit_id) as claimed_id from toolkit_leads where lower(trim(email)) = lower(trim(?)) and (downloaded_toolkit_id is not null or last_download_at is not null) and coalesce(downloaded_toolkit_id, toolkit_id) <> ? limit 1",
+        [user.email, file.toolkit_id],
+      )
+      .catch(() => null);
+    if (leadClaim) return { allowed: false, reason: "limit_reached" };
+    if (!(await evaluateAccess(db, userId, file.toolkit_id))) return { allowed: false, reason: "locked" };
+  }
+  return { allowed: true, toolkit_id: file.toolkit_id, file_path: file.file_path, title: file.title, file_type: file.file_type };
 }
 
 export const logDownload = (userId: string, resourceId: string) => db.run("insert into download_logs (id, user_id, resource_id) values (?, ?, ?)", [id(), userId, resourceId]);

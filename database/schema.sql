@@ -193,6 +193,7 @@ create table toolkit_leads (
   id char(36) character set ascii collate ascii_bin not null primary key,
   session_token_hash char(64) character set ascii collate ascii_bin not null unique,
   toolkit_id char(36) character set ascii collate ascii_bin null,
+  downloaded_toolkit_id char(36) character set ascii collate ascii_bin null,
   full_name varchar(120) not null check (full_name <> ''),
   email varchar(320) not null check (email <> ''),
   phone varchar(30) not null check (phone <> ''),
@@ -204,6 +205,7 @@ create table toolkit_leads (
   updated_at datetime(3) not null default current_timestamp(3) on update current_timestamp(3),
   key toolkit_leads_email_idx (email(191)),
   key toolkit_leads_created_idx (created_at),
+  key toolkit_leads_downloaded_idx (downloaded_toolkit_id),
   constraint toolkit_leads_toolkit_fk foreign key (toolkit_id) references toolkits (id) on delete set null
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;
 

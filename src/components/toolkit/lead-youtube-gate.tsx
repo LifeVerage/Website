@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Download, ExternalLink, Loader2, Lock, LockOpen, Play, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +27,7 @@ type Props = {
   subscriptionConfigured: boolean;
   initialLead: LeadState | null;
   unlocked: boolean;
+  claimedOtherToolkit?: { title: string; slug: string } | null;
   youtubeNotice?: string;
 };
 
@@ -37,7 +39,7 @@ const NOTICE_TEXT: Record<string, { text: string; tone: "ok" | "warn" }> = {
   failed: { text: "Verification could not be completed. Please try again.", tone: "warn" },
 };
 
-export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionConfigured, initialLead, unlocked, youtubeNotice }: Props) {
+export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionConfigured, initialLead, unlocked, claimedOtherToolkit, youtubeNotice }: Props) {
   const router = useRouter();
   const [lead, setLead] = useState<LeadState | null>(initialLead);
   const [editing, setEditing] = useState(!initialLead);
@@ -74,7 +76,7 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     e.preventDefault();
     setError(null);
     setBusy(true);
-    const result = await apiRequest<{ lead: LeadState }>("/api/leads", {
+    const result = await apiRequest<{ lead: LeadState; claimedOtherToolkit?: { title: string; slug: string } | null }>("/api/leads", {
       method: "POST",
       body: { full_name: fullName, email, phone, toolkit_id: toolkitId },
     });
@@ -85,7 +87,11 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
     }
     setLead(result.data.lead);
     setEditing(false);
-    toast.success("Details saved! Complete Step 2 to unlock your workbook.");
+    if (result.data.claimedOtherToolkit) {
+      toast.info(`You already claimed ${result.data.claimedOtherToolkit.title}. Limit is one free toolkit per member.`);
+    } else {
+      toast.success("Details saved! Complete Step 2 to unlock your workbook.");
+    }
     router.refresh();
   }
 
@@ -129,6 +135,36 @@ export function LeadYouTubeGate({ toolkitId, returnTo, channelUrl, subscriptionC
   }
 
   const step1Done = Boolean(lead);
+
+  if (claimedOtherToolkit) {
+    return (
+      <aside className="overflow-hidden rounded-xl border bg-card shadow-card lg:sticky lg:top-24">
+        <div className="flex items-center gap-3 border-b bg-surface/70 px-5 py-4">
+          <Image
+            src="/images/marcus.jpg"
+            alt="Marcus"
+            width={40}
+            height={40}
+            className="size-10 shrink-0 rounded-full border object-cover object-top"
+          />
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-1.5 text-base font-bold">
+              <Lock aria-hidden className="size-4 text-brass" /> Free Toolkit Claimed
+            </h2>
+            <p className="text-xs text-muted-foreground">Limit: 1 free toolkit per member</p>
+          </div>
+        </div>
+        <div className="space-y-4 p-5 text-sm">
+          <p className="leading-relaxed text-muted-foreground">
+            You have already downloaded <strong className="text-foreground">{claimedOtherToolkit.title}</strong>. Each member is eligible for one free LifeVerage toolkit download.
+          </p>
+          <Button asChild variant="outline" size="lg" className="h-11 w-full font-semibold">
+            <Link href={`/toolkit/${claimedOtherToolkit.slug}`}>Open Your Claimed Toolkit</Link>
+          </Button>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside className="overflow-hidden rounded-xl border bg-card shadow-card lg:sticky lg:top-24">
